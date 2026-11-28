@@ -8,6 +8,7 @@ const INFO := {
 	"anvil": ["Anvils", "Markers lock on, then anvils fall one by one."],
 	"rocks": ["Rocks", "Stones thrown at you from the edges."],
 	"sprint": ["Twin Sprint", "Both twins dash across on marked lanes."],
+	"mirror": ["Mirror Prank", "Decoy twins flash by. Wait for the red tell: only that twin dashes."],
 	"coin": ["Skipping Coin", "Coins skip along a line. Only the landings hurt."],
 	"money": ["Hush Money", "Bills loop out and return like boomerangs."],
 	"dough": ["Sticky Dough", "Dough patches slow you down, then dry up."],
