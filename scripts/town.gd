@@ -19,9 +19,9 @@ const WALK := ["g", "p", "c", "m", "s", "k"]
 # sprite, left tile x, bottom tile row (door step row), width in tiles
 # sprite, left tile x, door-step row, width in tiles. The original cottages (tools/make_objects.gd).
 const HOUSES := [
-	["house_a", 18, 21, 4], ["house_c", 37, 21, 4], ["house_d", 42, 21, 3],
-	["house_c", 9, 15, 4], ["house_b", 8, 33, 3], ["house_d", 12, 33, 3],
-	["house_e", 33, 8, 4], ["house_b", 40, 8, 3],
+	["house_a", 18, 21, 4], ["house_c", 37, 21, 4], ["bld_police", 42, 21, 3],
+	["bld_twins", 9, 15, 5], ["house_b", 8, 33, 3], ["house_d", 12, 33, 3],
+	["bld_mayor", 33, 8, 4], ["bld_clinic", 40, 8, 4],
 	["house_a", 34, 30, 4], ["house_e", 39, 30, 4],
 ]
 
@@ -73,6 +73,7 @@ func _t(n: String) -> Texture2D:
 
 
 func _ready() -> void:
+	Sfx.stop_music()                   # the town has no theme yet; stop the title music
 	_build_map()
 	cell = Game.player_cell
 	facing = Game.player_facing
@@ -554,9 +555,11 @@ func _menu_input(space_pressed: bool) -> void:
 	menu_keys_down["u"] = up
 	menu_keys_down["d"] = down
 	if changed:
+		Sfx.play("select")
 		_refresh_menu()
 	if not space_pressed:
 		return
+	Sfx.play("select")
 	if menu_stage == "main":
 		var choice: String = menu_items[menu_idx]
 		if choice == "WALK AWAY":

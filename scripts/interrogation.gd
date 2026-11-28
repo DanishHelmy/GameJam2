@@ -60,6 +60,9 @@ var space_was_down := true
 
 
 func _ready() -> void:
+	Sfx.stop_music()
+	if Game.pending_npc == "Baker Barnaby":
+		Sfx.music("baker")          # the baker has his own theme
 	npc = Game.pending_npc if Game.NPCS.has(Game.pending_npc) else "Dr. Aris"     # fallback when run standalone
 	Game.pending_npc = npc
 	mode_id = Game.pending_mode if Game.MODES.has(Game.pending_mode) else "probe"
@@ -158,6 +161,7 @@ func _process(delta: float) -> void:
 			spawn_timer = 0.25          # one fish attack at a time: wait until the last one is gone
 		else:
 			attacks.append_array(Atk.make(k, rng, soul, mode["speed"], TELE_MULT[mode_id], extra))
+			Sfx.play("shoot")
 			var ramp := 1.0 + clampf(t / TIME_LIMIT, 0.0, 1.0) * 0.5
 			spawn_timer = BASE_SPAWN / (mode["density"] * ramp) * rng.randf_range(0.8, 1.25)
 			if k == "baton":            # the next baton comes later, so each swing gets its own moment
@@ -170,6 +174,7 @@ func _process(delta: float) -> void:
 			if Atk.hits(a, soul, GLASS_RADIUS):
 				invuln = INVULN_TIME
 				shake = 0.25
+				Sfx.play("hit")
 				if shield_ready:            # the dog takes the hit for you
 					shield_ready = false
 					shield_timer = SHIELD_RECHARGE
@@ -178,6 +183,7 @@ func _process(delta: float) -> void:
 					flash = 0.2
 					if hp <= 0:
 						state = "lost"
+						Sfx.play("die")
 						_say_now("...")
 				break
 
@@ -188,6 +194,7 @@ func _process(delta: float) -> void:
 		_say_now(Barks.crack_for(npc)[2])
 	elif state == "playing" and t >= TIME_LIMIT:
 		state = "lost"
+		Sfx.play("die")
 		_say_now("Time's up. We're done here.")
 	queue_redraw()
 

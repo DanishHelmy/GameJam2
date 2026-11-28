@@ -21,6 +21,7 @@ func _t(n: String) -> Texture2D:
 
 
 func _ready() -> void:
+	Sfx.music("menu")
 	rng.seed = 12
 	for i in 60:
 		stars.append({"p": Vector2(rng.randf_range(0, 1152), rng.randf_range(0, 300)), "ph": rng.randf_range(0, TAU), "s": rng.randf_range(1.5, 3.0)})
@@ -41,6 +42,7 @@ func _process(delta: float) -> void:
 	var ok := Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)
 	if (up and not keys_down.get("u", false)) or (down and not keys_down.get("d", false)):
 		idx = 1 - idx
+		Sfx.play("select")
 	if t > 0.4 and ok and not keys_down.get("ok", false):
 		_choose()
 	keys_down["u"] = up
@@ -64,6 +66,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _choose() -> void:
+	Sfx.play("select")
 	if ITEMS[idx] == "QUIT":
 		get_tree().quit()
 	else:

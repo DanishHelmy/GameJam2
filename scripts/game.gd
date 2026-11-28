@@ -16,7 +16,7 @@ const NPCS := {
 		"lie": true, "lines": ["Darling, a doctor ordered forty black coats, all in one size. Sleepers' sizes. Your brother measured for one, once."]},
 	"Cinder": {"who": "salamander blacksmith", "color": Color(0.9, 0.35, 0.15), "cell": Vector2i(37, 31),
 		"lie": true, "lines": ["I forged a cellar key for the clocktower. A.A. paid in advance. I never asked what for."]},
-	"Fifi": {"who": "twin gossips", "color": Color(0.9, 0.6, 0.8), "cell": Vector2i(24, 19),
+	"Fifi": {"who": "twin gossips", "color": Color(0.9, 0.6, 0.8), "cell": Vector2i(12, 17),
 		"lie": true, "lines": ["He's beneath the clocktower, with all the missing! Don't tell Gigi we told you!"]},
 	"Mayor Sterling": {"who": "goat mayor", "color": Color(0.9, 0.9, 0.85), "cell": Vector2i(31, 13),
 		"lie": true, "lines": ["Hush-money budget: forty thousand. Everyone in town took it. Everyone knows. I'm so sorry."]},

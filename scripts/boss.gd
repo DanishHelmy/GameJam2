@@ -60,6 +60,7 @@ var space_was_down := true
 
 
 func _ready() -> void:
+	Sfx.stop_music()
 	rng.randomize()
 	soul = BOX.size / 2.0
 	shield_ready = Game.pet_found
@@ -151,6 +152,7 @@ func _process(delta: float) -> void:
 				timers[n] = 0.5
 				continue
 			attacks.append_array(Atk.make(k, rng, soul, 1.15, 1.0, int(t / TIME_LIMIT * 2.0)))
+			Sfx.play("shoot")
 			timers[n] = rng.randf_range(4.2, 6.0) / ramp
 		elif timers[n] <= 0.0:
 			timers[n] = 0.6
@@ -162,6 +164,7 @@ func _process(delta: float) -> void:
 			if Atk.hits(a, soul, GLASS_RADIUS):
 				invuln = INVULN_TIME
 				shake = 0.25
+				Sfx.play("hit")
 				if shield_ready:
 					shield_ready = false
 					shield_timer = SHIELD_RECHARGE
@@ -171,6 +174,7 @@ func _process(delta: float) -> void:
 					if hp <= 0:
 						state = "lost"
 						state_t = 0.0
+						Sfx.play("die")
 						_say("* The town hums on. The tower keeps its sleepers.")
 				break
 
@@ -182,6 +186,7 @@ func _process(delta: float) -> void:
 	elif state == "playing" and t >= TIME_LIMIT:
 		state = "lost"
 		state_t = 0.0
+		Sfx.play("die")
 		_say("* Midnight strikes. The tower hums, and the town forgets you.")
 	queue_redraw()
 

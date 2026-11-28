@@ -15,6 +15,7 @@ window/size/viewport_height=648
 [autoload]
 
 Game="*res://scripts/game.gd"
+Sfx="*res://scripts/sfx.gd"
 
 [rendering]
 
