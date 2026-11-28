@@ -15,7 +15,7 @@ const FISH_AIR := 0.55      # airborne part of a flop
 const FISH_REST := 0.6      # settle time after the first landing before it starts flopping
 const WHIRL_PULL := 80.0    # px/s the whirlpool drags the glass toward the centre
 const DOUGH_SLOW := 0.42    # speed multiplier while standing in sticky dough
-const BLADE_LEN := 330.0
+const BLADE_LEN := 62.0          # how far the open blades reach in front of the scissors
 const DOUGH_LIFE := 3.2     # dough dries up, shrinking and fading, this long after it lands
 const WHIRL_LIFE := 3.4
 const WHIRL_GAP := 5.0      # seconds of calm after a whirlpool is gone before the next can appear
@@ -95,27 +95,30 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 	var W := SIZE.x
 	var H := SIZE.y
 	match kind:
-		"scissor":     # tailor: pairs of shears launched from opposite edges; the open blades snap shut
+		"scissor":     # tailor: a guide line is marked, then scissors snap their way along it
 			var pairs := []
-			var horizontal := rng.randf() < 0.5
-			for side in 2:
-				var piv: Vector2
-				var tgt := (soul + Vector2(rng.randf_range(-70, 70), rng.randf_range(-70, 70))).clamp(Vector2(30, 30), SIZE - Vector2(30, 30))
-				if horizontal:
-					piv = Vector2(-14.0 if side == 0 else W + 14.0, rng.randf_range(40, H - 40))
-				else:
-					piv = Vector2(rng.randf_range(40, W - 40), -14.0 if side == 0 else H + 14.0)
-				pairs.append({"piv": piv, "aim": (tgt - piv).angle(), "open": deg_to_rad(rng.randf_range(24, 34))})
-			return [{"kind": kind, "t": 0.0, "tele": 0.95 * tl, "life": 0.95 * tl + 0.55 + 0.3, "pairs": pairs}]
+			var sn := mini(3, 1 + (extra + 1) / 2)
+			var sspd := 430.0 * sp
+			var longest := 0.0
+			for i in sn:
+				var q := (soul + Vector2(rng.randf_range(-35, 35), rng.randf_range(-35, 35))) if i == 0 else Vector2(rng.randf_range(20, W - 20), rng.randf_range(20, H - 20))
+				var ends := _line_through(q.clamp(Vector2(15, 15), SIZE - Vector2(15, 15)), _pick_angle(rng))
+				var ln := ((ends[1] as Vector2) - (ends[0] as Vector2)).length()
+				longest = maxf(longest, ln / sspd + 0.35 * i)
+				pairs.append({"p0": ends[0], "p1": ends[1], "dir": ((ends[1] as Vector2) - (ends[0] as Vector2)).normalized(), "len": ln, "delay": 0.35 * i})
+			return [{"kind": kind, "t": 0.0, "tele": 0.8 * tl, "life": 0.8 * tl + longest + 0.15, "pairs": pairs, "speed": sspd}]
 		"hammer":      # blacksmith: markers lock on one after another, then a hammer smacks each one
 			var out := []
 			var hn := mini(3, 1 + (extra + 1) / 2)
 			var drop := clampf(1.9 / sp, 1.05, 2.4)       # slow drop on easy, much faster on hard
+			var wave := clampf(36.0 - (sp - 1.0) * 38.0, 12.0, 36.0)       # ...but the shockwave is smaller the harder it is
+			if sp >= 1.5:
+				drop = 0.85
 			var base := (soul + Vector2(rng.randf_range(-45, 45), rng.randf_range(-45, 45)))
 			for i in hn:
 				var pos := (base if i == 0 else (soul + Vector2(rng.randf_range(-95, 95), rng.randf_range(-95, 95)))).clamp(Vector2(60, 60), SIZE - Vector2(60, 60))
 				var tt0 := drop * tl + i * 0.55
-				out.append({"kind": kind, "t": 0.0, "tele": tt0, "life": tt0 + 0.8, "pos": pos})
+				out.append({"kind": kind, "t": 0.0, "tele": tt0, "life": tt0 + 0.8, "pos": pos, "wave": wave})
 			return out
 		"rocks":       # twins: stones from opposite sides
 			var ya := rng.randf_range(30, H - 30)
@@ -124,9 +127,11 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 			var right := Vector2(W + 12, yb)
 			var top := Vector2(rng.randf_range(40, W - 40), -12)
 			var rocks := [
-				{"p": left, "v": (soul - left).normalized() * 250.0 * sp},
-				{"p": right, "v": (soul - right + Vector2(rng.randf_range(-60, 60), 0)).normalized() * 250.0 * sp},
-				{"p": top, "v": (soul - top + Vector2(rng.randf_range(-40, 40), 0)).normalized() * 230.0 * sp}]
+				{"p": left, "v": (soul - left).normalized() * 230.0 * sp},
+				{"p": right, "v": (soul - right + Vector2(rng.randf_range(-60, 60), 0)).normalized() * 230.0 * sp}]
+			if rng.randf() < 0.5:
+				rocks.remove_at(1)
+				rocks.append({"p": top, "v": (soul - top + Vector2(rng.randf_range(-40, 40), 0)).normalized() * 220.0 * sp})
 			return [{"kind": kind, "t": 0.0, "tele": 0.45 * tl, "life": 0.45 * tl + 3.2, "rocks": rocks}]
 		"money":       # mayor: bills thrown in a boomerang loop that returns to him. Harder = more bills.
 			var nb := mini(3, 1 + (extra + 1) / 2)
@@ -191,7 +196,7 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 				var ly2 := clampf(soul.y + rng.randf_range(-30, 30), 50, H - 50)
 				runners.append({"horiz": true, "lane": ly2, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "delay": 0.0, "suit": "heart"})
 				runners.append({"horiz": false, "lane": lx, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "delay": 0.3, "suit": "spade"})
-			var spd3 := 560.0 * sp
+			var spd3 := 600.0 * sp
 			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + 0.3 + (W + 140.0) / spd3 + 0.15, "runners": runners, "speed": spd3}]
 		"coin":        # mayor: coins skip along straight lines, only dangerous where they land
 			var coins := []
@@ -312,24 +317,29 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 	var tt := t - tele
 	match a["kind"]:
 		"scissor":
-			if tt > 0.55 + 0.12:
-				return false
 			for pr in a["pairs"]:
-				var o := _scissor_open(pr, tt)
+				var st := tt - float(pr["delay"])
+				if st < 0.0:
+					continue
+				var dist := float(a["speed"]) * st
+				if dist > float(pr["len"]) + BLADE_LEN:
+					continue
+				var pos: Vector2 = (pr["p0"] as Vector2) + (pr["dir"] as Vector2) * dist
+				var op := _snip_open(st)
 				for sgn: float in [-1.0, 1.0]:
-					var tip: Vector2 = (pr["piv"] as Vector2) + Vector2.from_angle(float(pr["aim"]) + sgn * o) * BLADE_LEN
-					if _seg_dist(p, pr["piv"], tip) <= 5.0 + rad:
+					var tip := pos + Vector2.from_angle((pr["dir"] as Vector2).angle() + sgn * op) * BLADE_LEN
+					if _seg_dist(p, pos, tip) <= 5.0 + rad:
 						return true
 			return false
 		"hammer":
 			var d := p.distance_to(a["pos"])
 			if tt <= 0.15:
 				return d <= HAMMER_R + rad
-			return tt <= 0.75 and absf(d - (HAMMER_R + (tt - 0.15) / 0.6 * HAMMER_WAVE)) <= 7.0 + rad
+			return tt <= 0.75 and absf(d - (HAMMER_R + (tt - 0.15) / 0.6 * float(a["wave"]))) <= 7.0 + rad
 		"sprint":
 			for r in a["runners"]:
 				var rp := _runner_pos(a, r, tt)
-				if p.distance_to(rp) <= 17.0 + rad:
+				if p.distance_to(rp) <= 11.0 + rad:
 					return true
 		"coin":
 			for c in a["coins"]:
@@ -343,7 +353,7 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 			return false                  # the whirlpool only drags you; it never does damage
 		"rocks":
 			for r in a["rocks"]:
-				if p.distance_to(r["p"]) <= 9.0 + rad:
+				if p.distance_to(r["p"]) <= 16.0 + rad:
 					return true
 		"money":
 			for b in a["bills"]:
@@ -399,10 +409,26 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 	return false
 
 
-## How far a pair of shears is open at time tt after the strike starts: wide, then snapping shut.
-static func _scissor_open(pr: Dictionary, tt: float) -> float:
-	var k := clampf(tt / 0.55, 0.0, 1.0)
-	return float(pr["open"]) * (1.0 - k * k)
+## Blades snap open and shut as the scissors travel.
+static func _snip_open(st: float) -> float:
+	return 0.12 + 0.36 * (0.5 + 0.5 * sin(st * 13.0))
+
+
+static func _draw_scissors(c: CanvasItem, pos: Vector2, ang: float, open: float) -> void:
+	c.draw_set_transform(pos, ang, Vector2.ONE)
+	for sgn: float in [-1.0, 1.0]:
+		var d := Vector2.from_angle(sgn * open)
+		var n := Vector2(-d.y, d.x) * sgn
+		var tip := d * BLADE_LEN
+		c.draw_colored_polygon(PackedVector2Array([-n * 6.0, n * 6.0, tip]), Color("2b2030"))
+		c.draw_colored_polygon(PackedVector2Array([-n * 3.0 + d * 4.0, n * 3.0 + d * 4.0, tip - d * 4.0]), Color(0.86, 0.9, 0.97))
+		c.draw_line(Vector2.ZERO, -d * 18.0, Color("2b2030"), 6.0)
+		var ring := -d * 30.0 - n * 7.0
+		c.draw_circle(ring, 11.0, Color("2b2030"))
+		c.draw_circle(ring, 7.0, Color(0.92, 0.35, 0.45))
+		c.draw_circle(ring, 3.5, Color(0.05, 0.03, 0.08))
+	c.draw_circle(Vector2.ZERO, 4.0, Color(0.95, 0.8, 0.3))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 static func _runner_pos(a: Dictionary, r: Dictionary, tt: float) -> Vector2:
@@ -430,7 +456,7 @@ static func _splash(c: CanvasItem, pos: Vector2, k: float) -> void:
 
 
 static func _draw_rock(c: CanvasItem, p: Vector2, ang: float) -> void:
-	c.draw_set_transform(p, ang, Vector2.ONE)
+	c.draw_set_transform(p, ang, Vector2(1.6, 1.6))
 	var pts := PackedVector2Array([Vector2(-11, -3), Vector2(-6, -10), Vector2(3, -11), Vector2(11, -4), Vector2(10, 6), Vector2(2, 11), Vector2(-8, 9)])
 	var big := PackedVector2Array()
 	for v in pts:
@@ -543,25 +569,19 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 	match a["kind"]:
 		"scissor":
 			for pr in a["pairs"]:
-				var piv: Vector2 = o + (pr["piv"] as Vector2)
-				var aim: float = pr["aim"]
-				var op := float(pr["open"]) if warn else _scissor_open(pr, tt)
 				if warn:
-					op += sin(t * 18.0) * 0.03                      # the blades twitch, ready to snap
-				if not warn and tt > 0.55 + 0.12:
-					continue
-				for sgn: float in [-1.0, 1.0]:
-					var dirv := Vector2.from_angle(aim + sgn * op)
-					var tip := piv + dirv * BLADE_LEN
-					var side := Vector2(-dirv.y, dirv.x) * sgn
-					if warn:
-						c.draw_line(piv, tip, Color(1, 0.35, 0.4, 0.25 + 0.4 * fl), 2.0)
-					else:
-						c.draw_colored_polygon(PackedVector2Array([piv - side * 6.0, piv + side * 6.0, tip]), Color("2b2030"))
-						c.draw_colored_polygon(PackedVector2Array([piv - side * 3.0 + dirv * 6.0, piv + side * 3.0 + dirv * 6.0, tip - dirv * 4.0]), Color(0.85, 0.88, 0.95))
-						c.draw_line(piv, tip, Color(1, 0.35, 0.4), 2.0)
-				c.draw_circle(piv + Vector2.from_angle(aim) * 24.0, 11.0, Color("2b2030"))      # the pivot screw / handle ring
-				c.draw_circle(piv + Vector2.from_angle(aim) * 24.0, 6.0, Color(0.9, 0.4, 0.5))
+					c.draw_line(o + (pr["p0"] as Vector2), o + (pr["p1"] as Vector2), Color(1, 0.3, 0.4, 0.25 + 0.5 * fl), 2.0)
+					c.draw_circle(o + (pr["p0"] as Vector2), 6.0, Color(1, 0.3, 0.4, 0.6 + 0.4 * fl))
+				else:
+					var st := tt - float(pr["delay"])
+					if st < 0.0:
+						c.draw_line(o + (pr["p0"] as Vector2), o + (pr["p1"] as Vector2), Color(1, 0.3, 0.4, 0.35), 2.0)
+						continue
+					var dist := float(a["speed"]) * st
+					if dist > float(pr["len"]) + BLADE_LEN:
+						continue
+					c.draw_line(o + (pr["p0"] as Vector2), o + (pr["p1"] as Vector2), Color(1, 0.3, 0.4, 0.3), 2.0)
+					_draw_scissors(c, o + (pr["p0"] as Vector2) + (pr["dir"] as Vector2) * dist, (pr["dir"] as Vector2).angle(), _snip_open(st))
 		"hammer":
 			var pos: Vector2 = o + (a["pos"] as Vector2)
 			var grip := pos + Vector2(62, -92)                     # where the smith's hand is
@@ -577,7 +597,7 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 				c.draw_circle(pos, HAMMER_R, Color(1, 0.95, 0.7))
 				_draw_hammer(c, grip, smack)
 			elif tt <= 0.75:
-				var r := HAMMER_R + (tt - 0.15) / 0.6 * HAMMER_WAVE
+				var r := HAMMER_R + (tt - 0.15) / 0.6 * float(a["wave"])
 				c.draw_arc(pos, r, 0.0, TAU, 48, Color(1, 0.8, 0.4, 1.0 - (tt - 0.15) / 0.65), 8.0)
 				if tt <= 0.5:
 					_draw_hammer(c, grip, smack - (tt - 0.15) * 0.15)
@@ -603,11 +623,14 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 					for k in 3:                                          # speed streaks
 						var back := Vector2(-fx * (22.0 + k * 14.0), 0) if hz else Vector2(0, -float(r["dir"]) * (22.0 + k * 14.0))
 						c.draw_circle(rp + back, 9.0 - k * 2.5, Color(1, 1, 1, 0.35 - k * 0.1))
+					c.draw_set_transform(rp, 0.0, Vector2(0.68, 0.68))
+					rp = Vector2.ZERO
 					c.draw_circle(rp, 17.0, Color("2b2030"))
 					c.draw_circle(rp, 14.0, Color(0.98, 0.9, 0.95) if r["suit"] == "heart" else Color(0.85, 0.82, 0.98))
 					c.draw_circle(rp + Vector2(-11, -9), 6.0, Color(0.98, 0.9, 0.95) if r["suit"] == "heart" else Color(0.85, 0.82, 0.98))
 					c.draw_circle(rp + Vector2(11, -9), 6.0, Color(0.98, 0.9, 0.95) if r["suit"] == "heart" else Color(0.85, 0.82, 0.98))
 					_draw_suit(c, rp + Vector2(0, 1), r["suit"])
+					c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"coin":
 			for cn in a["coins"]:
 				if warn:

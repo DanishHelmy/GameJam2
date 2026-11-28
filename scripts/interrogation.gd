@@ -234,6 +234,8 @@ func _process(delta: float) -> void:
 				whirl_next = t + Atk.WHIRL_LIFE + 0.9 * TELE_MULT[mode_id] + Atk.WHIRL_GAP
 			var ramp := 1.0 + clampf(t / TIME_LIMIT, 0.0, 1.0) * 0.5
 			spawn_timer = BASE_SPAWN / (mode["density"] * ramp) * rng.randf_range(0.8, 1.25)
+			if (k == "sprint" or k == "rocks") and mode_id == "confront":
+				spawn_timer = maxf(spawn_timer, 2.4)        # HARD: fast and small, but they come less often
 			if k == "dough" or k == "whirl":       # these dry up fast, so the next one comes sooner
 				spawn_timer = minf(spawn_timer, 0.9 / mode["density"])
 			if k == "baton":            # the next baton comes later, so each swing gets its own moment

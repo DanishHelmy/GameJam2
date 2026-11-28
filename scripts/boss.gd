@@ -22,7 +22,7 @@ const CAGE_LIFE := 6.0
 const CAGE_GAP := 16.3           # a pause between sleepers: this is what stretches the fight past two minutes
 const CAGE_RADIUS := 20.0
 const FREE_GAIN := 100.0 / 8.0
-const MAX_ATTACKS := 12
+const MAX_ATTACKS := 7
 const BAR_NAME := "FREE THE SLEEPERS"
 const DOG_SPEED := 300.0
 
@@ -52,6 +52,7 @@ var dog_pos := Vector2.ZERO  # box-local
 var dog_wait := 2.0          # seconds before the dog will go for a cage
 var dog_t := 0.0
 var whirl_next := 0.0
+var spawn_gap := 0.0                     # at most one new attack every so often, whoever it is
 var line := ""
 var line_t := 0.0
 var line_i := 0
@@ -70,7 +71,7 @@ func _ready() -> void:
 		dog_state = "follow"
 		dog_pos = soul + Vector2(-26, 14)
 	for i in Game.ORDER.size():
-		timers[Game.ORDER[i]] = 1.5 + i * 0.5
+		timers[Game.ORDER[i]] = 2.0 + i * 4.0           # they join in one at a time
 	line = "* The whole town stands before the clocktower. Smiling. Humming."
 
 
@@ -145,9 +146,12 @@ func _process(delta: float) -> void:
 
 	# Every townsperson attacks on their own clock, with their own signature pattern.
 	var ramp := 1.0 + clampf(t / TIME_LIMIT, 0.0, 1.0) * 0.6
+	spawn_gap = maxf(0.0, spawn_gap - delta)
 	for n in Game.ORDER:
 		timers[n] -= delta
-		if timers[n] <= 0.0 and attacks.size() < MAX_ATTACKS:
+		if timers[n] <= 0.0 and spawn_gap > 0.0:
+			timers[n] = 0.4
+		elif timers[n] <= 0.0 and attacks.size() < MAX_ATTACKS:
 			var kinds: Array = Barks.kinds_for(n)
 			var k: String = kinds[rng.randi() % kinds.size()]
 			if k == "whirl" and (t < whirl_next or attacks.any(func(x): return x["kind"] == "whirl")):
@@ -159,7 +163,8 @@ func _process(delta: float) -> void:
 				continue
 			attacks.append_array(Atk.make(k, rng, soul, 1.15, 1.0, int(t / TIME_LIMIT * 2.0)))
 			Sfx.play("shoot")
-			timers[n] = rng.randf_range(4.2, 6.0) / ramp
+			spawn_gap = 1.3
+			timers[n] = rng.randf_range(6.0, 8.5) / ramp
 		elif timers[n] <= 0.0:
 			timers[n] = 0.6
 	for a in attacks:
