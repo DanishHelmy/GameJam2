@@ -13,10 +13,11 @@ const SPEED := 215.0
 const MAX_HP := 4
 const INVULN_TIME := 1.1
 const SHIELD_RECHARGE := 5.0
-const NODE_LIFE := 3.6
-const NODE_GAP := 0.9
+const NODE_LIFE := 4.5
+const NODE_GAP := 11.1            # a quiet beat between Truth Nodes: this is what makes a fight last
+const MIN_FIGHT := 60.0          # the fight can not be won sooner than this, however well you play
 const LINGER_TIME := 0.9
-const TIME_LIMIT := 40.0
+const TIME_LIMIT := 140.0
 const PULSE_TIME := 0.3
 const PULSE_COOLDOWN := 0.35
 const BASE_SPAWN := 1.05
@@ -190,7 +191,7 @@ func _process(delta: float) -> void:
 
 	_update_node(delta)
 	_check_cracks()
-	if state == "playing" and meter >= 100.0:
+	if state == "playing" and meter >= 100.0 and t >= MIN_FIGHT:
 		state = "won"
 		_say_now(Barks.crack_for(npc)[2])
 	elif state == "playing" and t >= TIME_LIMIT:
@@ -287,7 +288,8 @@ func _draw_speaker(font: Font, name: String, cx: float, col: Color, talking: boo
 	draw_circle(Vector2(cx, y + 16), mouth, Color("3b2a3f"))
 	if worry > 0.5:
 		draw_circle(Vector2(cx + 34, y - 20 + fmod(t * 40.0, 24.0)), 3.5, Color(0.5, 0.8, 1.0))
-	draw_string(font, Vector2(cx - 60, y + 66), name, HORIZONTAL_ALIGNMENT_CENTER, 120, 15, Color.WHITE)
+	Game.draw_bold(self, Vector2(cx - 80, y + 64), Game.display_name(name) if Game.NPCS.has(name) else name, 160.0, 20)
+	draw_string(font, Vector2(cx - 80, y + 82), Game.display_title(name) if Game.NPCS.has(name) else "", HORIZONTAL_ALIGNMENT_CENTER, 160.0, 13, Color(1, 1, 1, 0.75))
 
 
 func _draw() -> void:

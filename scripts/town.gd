@@ -19,10 +19,14 @@ const WALK := ["g", "p", "c", "m", "s", "k"]
 # sprite, left tile x, bottom tile row (door step row), width in tiles
 # sprite, left tile x, door-step row, width in tiles. The original cottages (tools/make_objects.gd).
 const HOUSES := [
-	["house_a", 18, 21, 4], ["house_c", 37, 21, 4], ["bld_police", 42, 21, 3],
-	["bld_twins", 9, 15, 5], ["house_b", 8, 33, 3], ["house_d", 12, 33, 3],
-	["bld_mayor", 33, 8, 4], ["bld_clinic", 40, 8, 4],
-	["house_a", 34, 30, 4], ["house_e", 39, 30, 4],
+	# north: the mayor's house on the main axis, houses and the clocktower beside it
+	["bld_mayor", 27, 10, 4], ["house_d", 21, 11, 3], ["house_b", 37, 11, 3], ["house_c", 8, 9, 4],
+	# west: tailor, a house cluster, the police, the bakery
+	["house_a", 18, 14, 4], ["house_d", 10, 15, 3], ["bld_police", 20, 22, 3], ["house_c", 9, 21, 4], ["house_a", 5, 26, 4],
+	["house_e", 16, 31, 4],
+	# east: the blacksmith, the clinic below it, the twins' house, and houses
+	["house_b", 51, 12, 3], ["house_e", 41, 16, 4], ["bld_clinic", 43, 22, 4], ["house_c", 52, 24, 4],
+	["bld_twins", 40, 31, 5], ["house_d", 50, 31, 3],
 ]
 
 var ground: Array = []      # ground char per cell
@@ -45,7 +49,7 @@ var frame := ColorRect.new()      # white border of the dialogue box
 var box := ColorRect.new()        # black inside
 const BOX_SIZE := Vector2(820, 300)
 const MENU_W := 250.0
-var text := Label.new()
+var text := RichTextLabel.new()
 var in_dialogue := false
 var boss_ready_said := false
 var dusk: ColorRect
@@ -149,10 +153,14 @@ func _ready() -> void:
 	text.position = Vector2(34, 22)
 	text.size = BOX_SIZE - Vector2(68, 44)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	text.add_theme_font_override("font", Game.ui_font)
-	text.add_theme_font_size_override("font_size", 30)
+	text.bbcode_enabled = true
+	text.fit_content = false
+	text.scroll_active = false
+	text.add_theme_font_override("normal_font", Game.ui_font)
+	text.add_theme_font_override("bold_font", Game.bold_font)
+	text.add_theme_font_size_override("normal_font_size", 30)
+	text.add_theme_font_size_override("bold_font_size", 30)
+	text.add_theme_color_override("default_color", Color.WHITE)
 	box.add_child(text)
 	for i in 3:
 		var lab := Label.new()
@@ -168,6 +176,33 @@ func _ready() -> void:
 		_finish_interrogation()
 	elif Game.elapsed == 0.0 and Game.cracked_count() == 0:
 		_say("Stillwater, noon. Every shutter is open, every smile is wide. You came here looking for your brother, who vanished four years ago. Question everyone. Somebody here knows where he is.")
+
+
+## Draw a continuous 2-wide road from a to b (horizontal leg then vertical leg). Roads are built from
+## waypoints so they always join up.
+func _road(a: Vector2i, b: Vector2i) -> void:
+	var x0 := mini(a.x, b.x)
+	var x1 := maxi(a.x, b.x)
+	for x in range(x0, x1 + 2):
+		for dy in 2:
+			if a.y + dy < H and ground[a.y + dy][x] in ["g", "s"]:
+				ground[a.y + dy][x] = "p"
+	var y0 := mini(a.y, b.y)
+	var y1 := maxi(a.y, b.y)
+	for y in range(y0, y1 + 2):
+		for dx in 2:
+			if b.x + dx < W and ground[y][b.x + dx] in ["g", "s"]:
+				ground[y][b.x + dx] = "p"
+
+
+## Lay a 2-wide dirt path from a door straight down to the nearest road row so no house is left stranded.
+func _path_to_road(x: int, y_from: int) -> void:
+	var y := y_from
+	while y < H - 8 and ground[y][x] != "p" and ground[y][x] != "c":
+		ground[y][x] = "p"
+		if x + 1 < W and ground[y][x + 1] == "g":
+			ground[y][x + 1] = "p"
+		y += 1
 
 
 # ---------------------------------------------------------------- map building
@@ -208,24 +243,24 @@ func _build_map() -> void:
 		o.resize(W)
 		o.fill("")
 		obj.append(o)
-	# Shore and water (south), then cemetery (north-west).
-	_fill(17, 34, 31, 10, "s")
-	_fill(18, 36, 29, 8, "w")
-	_fill(9, 3, 14, 8, "m")
-	# Roads (all 2 tiles wide, all joined).
-	_fill(15, 10, 2, 12, "p")      # cemetery gate -> main street
-	_fill(15, 21, 32, 2, "p")      # main street east-west
-	_fill(15, 21, 2, 14, "p")      # west road south
-	_fill(7, 33, 10, 2, "p")       # west lane
-	_fill(8, 15, 8, 2, "p")        # lane to the west houses
-	_fill(30, 8, 2, 18, "p")       # north road up from the plaza
-	_fill(30, 8, 18, 2, "p")       # north-east street
-	_fill(30, 26, 2, 9, "p")       # pier road
-	_fill(17, 30, 14, 2, "p")      # inn lane: west road -> pier road
-	_fill(30, 30, 14, 2, "p")      # south-east lane
-	_fill(44, 22, 2, 10, "p")      # east road south
-	_fill(26, 17, 10, 9, "c")      # plaza
-	_fill(30, 35, 2, 5, "k")       # pier planks
+	# Water along the whole south edge, with a sandy shore.
+	_fill(0, 38, W, 6, "s")
+	_fill(0, 40, W, 4, "w")
+	# The plaza first, then roads out of it. Every road is drawn between waypoints, so the network is connected.
+	_fill(26, 17, 8, 8, "c")       # plaza (fountain in the middle)
+	_road(Vector2i(29, 12), Vector2i(29, 17))        # north: plaza -> mayor's house
+	_road(Vector2i(29, 25), Vector2i(29, 37))        # south: plaza -> pier
+	_road(Vector2i(14, 17), Vector2i(26, 17))        # west: plaza -> tailor junction
+	_road(Vector2i(14, 12), Vector2i(14, 17))        # up to the tailor
+	_road(Vector2i(8, 19), Vector2i(14, 17))         # branch to the far-west houses
+	_road(Vector2i(19, 23), Vector2i(26, 23))        # west: plaza -> police
+	_road(Vector2i(19, 23), Vector2i(19, 31))        # down to the bakery
+	_road(Vector2i(13, 31), Vector2i(29, 31))        # lower-west lane to the south road
+	_road(Vector2i(34, 17), Vector2i(52, 17))        # east: plaza -> blacksmith
+	_road(Vector2i(46, 17), Vector2i(46, 24))        # down to the clinic
+	_road(Vector2i(30, 29), Vector2i(46, 29))        # east lower road to the twins
+	_road(Vector2i(46, 29), Vector2i(50, 29))        # lane to the twins' junction
+	_fill(29, 36, 2, 6, "k")       # pier planks
 	# Buildings.
 	for h in HOUSES:
 		var x: int = h[1]
@@ -236,32 +271,26 @@ func _build_map() -> void:
 		if ground[yb][x] == "g":
 			ground[yb][x] = "p"
 		_thing(h[0], (x + tw / 2.0) * TILE, yb * TILE)
-	# Fountain, clocktower, market stalls, boat.
-	_block(27, 18, 4, 3, "F")
-	_thing("fountain", 29.0 * TILE, 21.0 * TILE)
-	_block(44, 5, 3, 3, "K")
-	_thing("clocktower", 45.5 * TILE, 8.0 * TILE)
-	for st in [Vector2i(32, 18), Vector2i(27, 24)]:
+		_path_to_road(x, yb)
+	# Fountain in the middle of the plaza, the clocktower north-east, market stalls, and the fisherman's boat.
+	_block(28, 19, 4, 3, "F")
+	_thing("fountain", 30.0 * TILE, 22.0 * TILE)
+	_block(35, 7, 3, 3, "K")
+	_thing("clocktower", 36.5 * TILE, 10.0 * TILE)
+	for st in [Vector2i(26, 24), Vector2i(32, 24)]:
 		_block(st.x, st.y, 2, 1, "S")
 		_thing("stall", (st.x + 1) * TILE, (st.y + 1) * TILE)
-	_thing("boat", 34.0 * TILE, 39.0 * TILE)
-	# Graveyard.
-	for g in [Vector2i(10, 5), Vector2i(12, 3), Vector2i(13, 7), Vector2i(18, 4), Vector2i(20, 6),
-			Vector2i(19, 9), Vector2i(11, 9), Vector2i(21, 3), Vector2i(17, 7)]:
-		_on_cell("grave_%d" % ((g.x + g.y) % 3), g.x, g.y, "G")
-	for d in [Vector2i(22, 4), Vector2i(9, 8), Vector2i(14, 3)]:
-		_on_cell("tree_dead", d.x, d.y, "T")
+	_thing("boat", 34.0 * TILE, 41.0 * TILE)
 	# Street furniture.
-	for l in [Vector2i(25, 20), Vector2i(36, 23), Vector2i(29, 12), Vector2i(14, 13), Vector2i(32, 29), Vector2i(46, 23), Vector2i(25, 30)]:
+	for l in [Vector2i(27, 20), Vector2i(34, 20), Vector2i(31, 15), Vector2i(31, 33), Vector2i(24, 17), Vector2i(36, 17), Vector2i(21, 29), Vector2i(41, 29)]:
 		_on_cell("lamp", l.x, l.y)
-	for b in [Vector2i(12, 12), Vector2i(35, 13), Vector2i(24, 28), Vector2i(43, 27), Vector2i(5, 20), Vector2i(9, 26), Vector2i(47, 15), Vector2i(27, 33), Vector2i(20, 33)]:
+	for b in [Vector2i(12, 13), Vector2i(25, 13), Vector2i(35, 14), Vector2i(48, 20), Vector2i(23, 28), Vector2i(38, 26), Vector2i(7, 24), Vector2i(26, 34), Vector2i(34, 34)]:
 		_on_cell("bush", b.x, b.y)
-	_on_cell("dumpster", 22, 33)           # the dog rummages here
-	_on_cell("crate", 19, 23)
-	_on_cell("crate", 20, 23)
-	_on_cell("barrel", 22, 23)
-	_on_cell("bench", 33, 26)
-	_on_cell("bench", 27, 16)
+	_on_cell("dumpster", 21, 27)           # the dog rummages here, behind the bakery
+	_on_cell("crate", 19, 29)
+	_on_cell("barrel", 20, 30)
+	_on_cell("bench", 33, 14)
+	_on_cell("bench", 27, 15)
 	# Trees: dense around the edge, scattered inside (deterministic, kept clear of paths).
 	var keep := {}
 	for n in Game.NPCS:
@@ -471,7 +500,7 @@ func _interact(c: Vector2i) -> void:
 
 func _interrogate(npc: String) -> void:
 	if Game.cracked.has(npc):
-		_say("%s (%s): \"I've told you everything. Please. Go to the tower.\"" % [npc, Game.NPCS[npc]["who"]])
+		_say("%s: \"I've told you everything. Please. Go to the tower.\"" % Game.bold_name(npc))
 		return
 	_open_menu(npc)
 
@@ -532,24 +561,24 @@ func _bounce_menu() -> void:
 
 func _refresh_menu() -> void:
 	var d: Dictionary = Game.NPCS[menu_npc]
-	text.remove_theme_color_override("font_color")
+	text.add_theme_color_override("default_color", Color.WHITE)
 	if menu_stage == "main":
 		var mood := "smiles too widely at you" if Game.night_amount() < 0.4 else ("eyes you warily" if Game.night_amount() < 0.7 else "glares at you")
-		text.text = "* %s the %s %s." % [menu_npc, d["who"], mood]
+		text.text = "[center]* %s %s.[/center]" % [Game.bold_name(menu_npc), mood]
 		_layout_menu_labels()
 	elif menu_stage == "pick":
 		for lab in menu_labels:
 			lab.visible = false
-		var out := "* What do you ask?"
+		var out := "[center]* What do you ask?"
 		for i in 3:
 			var q: Array = menu_questions[i]
 			out += "\n%s %d. %s" % [">" if i == menu_pick else " ", i + 1, q[0]]
-		text.text = out
+		text.text = out + "[/center]"
 	else:   # reveal
 		var q2: Array = menu_questions[menu_pick]
 		var diff: String = Game.MODES[menu_mode]["label"]
-		text.text = "* You ask: %s\n\nDIFFICULTY:  %s\n\n[Space]" % [q2[0], diff]
-		text.add_theme_color_override("font_color", DIFF_COLOR[menu_mode])
+		text.text = "[center]* You ask: %s\n\nDIFFICULTY:  [b]%s[/b]\n\n[Space][/center]" % [q2[0], diff]
+		text.add_theme_color_override("default_color", DIFF_COLOR[menu_mode])
 
 
 func _menu_input(space_pressed: bool) -> void:
@@ -616,7 +645,7 @@ func _menu_input(space_pressed: bool) -> void:
 		_refresh_menu()
 	else:
 		menu_open = false
-		text.remove_theme_color_override("font_color")
+		text.add_theme_color_override("default_color", Color.WHITE)
 		Game.attempts[menu_npc] = Game.attempts.get(menu_npc, 0) + 1
 		Game.pending_npc = menu_npc
 		Game.pending_mode = menu_mode
@@ -635,7 +664,7 @@ func _finish_interrogation() -> void:
 	if r["success"]:
 		Game.cracked[npc] = true
 		if npc == "Fifi":
-			msg = "Fifi and Gigi: \"%s\"" % d["lines"][0]
+			msg = "%s: \"%s\"" % [Game.bold_name(npc), d["lines"][0]]
 		else:
 			msg = "%s (%s): \"%s\"" % [npc, d["who"], d["lines"][0]]
 		if Game.pet_found:
@@ -643,13 +672,13 @@ func _finish_interrogation() -> void:
 		if Game.all_cracked():
 			msg += "\n\nThe bell tolls. Every townsperson walks toward the CLOCKTOWER, humming in unison. Follow them."
 	else:
-		msg = "%s clams up. \"I've said all I'm going to say.\" You can try again." % npc
+		msg = "[b]%s[/b] clams up. \"I've said all I'm going to say.\" You can try again." % Game.display_name(npc)
 	_say(msg)
 	_refresh_hud()
 
 
 func _say(msg: String) -> void:
-	text.text = msg + "\n\n[Space]"
+	text.text = "[center]" + msg + "\n\n[Space][/center]"
 	frame.visible = true
 	in_dialogue = true
 
@@ -706,7 +735,7 @@ func _draw() -> void:
 			continue
 		var feet := p + Vector2(0, 16)
 		var tint := Color(0.62, 0.62, 0.7) if Game.cracked.has(n) else Color.WHITE
-		var label: String = "Fifi & Gigi" if n == "Fifi" else n
+		var label: String = Game.display_name(n)
 		var idle := sin(t * 3.0 + float(Game.NPCS[n]["cell"].x)) * 1.5
 		var faces_right := ppos.x > p.x
 		items.append({"y": feet.y, "f": func():
@@ -714,7 +743,9 @@ func _draw() -> void:
 			if n == "Fifi":            # Gigi stands right next to Fifi
 				_draw_shape("gigi", feet + Vector2(TILE, 0), tint, faces_right, -idle)
 			if p.distance_to(ppos) < 170.0:
-				draw_string(font, p + Vector2(-60 + (TILE / 2.0 if n == "Fifi" else 0.0), -46), label, HORIZONTAL_ALIGNMENT_CENTER, 120, 16, Color.WHITE)})
+				var lp := p + Vector2(-90 + (TILE / 2.0 if n == "Fifi" else 0.0), -66)
+				Game.draw_bold(self, lp, label, 180.0, 22)
+				draw_string(font, lp + Vector2(0, 18), Game.display_title(n), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 14, Color(1, 1, 1, 0.8))})
 
 	# Once everyone has talked, they all gather in front of the clocktower.
 	if Game.all_cracked():

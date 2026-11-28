@@ -14,11 +14,12 @@ const SPEED := 215.0
 const MAX_HP := 6
 const INVULN_TIME := 1.1
 const SHIELD_RECHARGE := 5.0
-const TIME_LIMIT := 90.0
+const TIME_LIMIT := 260.0
+const MIN_FIGHT := 120.0         # the final fight can not be won sooner than this
 const PULSE_TIME := 0.3
 const PULSE_COOLDOWN := 0.35
-const CAGE_LIFE := 5.0
-const CAGE_GAP := 1.0
+const CAGE_LIFE := 6.0
+const CAGE_GAP := 16.3           # a pause between sleepers: this is what stretches the fight past two minutes
 const CAGE_RADIUS := 20.0
 const FREE_GAIN := 100.0 / 8.0
 const MAX_ATTACKS := 12
@@ -179,7 +180,7 @@ func _process(delta: float) -> void:
 				break
 
 	_update_cage(delta)
-	if state == "playing" and freed >= 8:
+	if state == "playing" and freed >= 8 and t >= MIN_FIGHT:
 		state = "won"
 		state_t = 0.0
 		_say("* The clocktower bell rings out. One by one, the sleepers wake.")
@@ -286,7 +287,7 @@ func _draw_face(font: Font, name: String, cx: float, col: Color, idx: int) -> vo
 	draw_line(Vector2(cx - 13, y - 13), Vector2(cx - 5, y - 10), Color("3b2a3f"), 2.0)
 	draw_line(Vector2(cx + 13, y - 13), Vector2(cx + 5, y - 10), Color("3b2a3f"), 2.0)
 	draw_circle(Vector2(cx, y + 10), 3.0 + 2.0 * absf(sin(t * 6.0 + idx)), Color("3b2a3f"))
-	draw_string(font, Vector2(cx - 48, y + 46), name.get_slice(" ", name.count(" ")), HORIZONTAL_ALIGNMENT_CENTER, 96, 11, Color.WHITE)
+	Game.draw_bold(self, Vector2(cx - 52, y + 46), Game.display_name(name).get_slice(" ", Game.display_name(name).count(" ")), 104.0, 14)
 
 
 func _draw_dog(p: Vector2, running: bool) -> void:

@@ -3,32 +3,63 @@ extends Node
 ## One long day that fades into night. Beat every townsperson's interrogation,
 ## then they all gather at the clocktower for the final boss.
 
-const START_CELL := Vector2i(31, 22)
-const PET_CELL := Vector2i(21, 34)    # the dumpster behind the shops: the dog is rummaging here
+const START_CELL := Vector2i(29, 35)        # on the pier, at the foot of the south road
+const PET_CELL := Vector2i(22, 28)    # the dumpster behind the shops: the dog is rummaging here
 const DAY_LENGTH := 480.0          # seconds of exploring for the sky to go from noon to full night
 const DOG_HELPS := 2                  # in the boss fight the dog frees at most this many sleepers, then runs off
-const FINAL_BOSS_CELL := Vector2i(43, 9)    # in front of the clocktower
+const FINAL_BOSS_CELL := Vector2i(34, 11)    # in front of the clocktower
 
 # The 7 fighters. Fifi and Gigi are one fight. "cell" is where they stand in town.
 # who = species/job, kind = attack styles (see attacks.gd), lines = what they say after you crack them.
 const NPCS := {
-	"Madame Clothilde": {"who": "spider seamstress", "color": Color(0.55, 0.2, 0.55), "cell": Vector2i(11, 17),
+	"Madame Clothilde": {"who": "spider seamstress", "color": Color(0.55, 0.2, 0.55), "cell": Vector2i(16, 16),
 		"lie": true, "lines": ["Darling, a doctor ordered forty black coats, all in one size. Sleepers' sizes. Your brother measured for one, once."]},
-	"Cinder": {"who": "salamander blacksmith", "color": Color(0.9, 0.35, 0.15), "cell": Vector2i(37, 31),
+	"Cinder": {"who": "salamander blacksmith", "color": Color(0.9, 0.35, 0.15), "cell": Vector2i(52, 16),
 		"lie": true, "lines": ["I forged a cellar key for the clocktower. A.A. paid in advance. I never asked what for."]},
-	"Fifi": {"who": "twin gossips", "color": Color(0.9, 0.6, 0.8), "cell": Vector2i(12, 17),
+	"Fifi": {"who": "twin gossips", "color": Color(0.9, 0.6, 0.8), "cell": Vector2i(47, 29),
 		"lie": true, "lines": ["He's beneath the clocktower, with all the missing! Don't tell Gigi we told you!"]},
-	"Mayor Sterling": {"who": "goat mayor", "color": Color(0.9, 0.9, 0.85), "cell": Vector2i(31, 13),
+	"Mayor Sterling": {"who": "goat mayor", "color": Color(0.9, 0.9, 0.85), "cell": Vector2i(29, 14),
 		"lie": true, "lines": ["Hush-money budget: forty thousand. Everyone in town took it. Everyone knows. I'm so sorry."]},
-	"Dr. Aris": {"who": "axolotl apothecary", "color": Color(1.0, 0.7, 0.8), "cell": Vector2i(41, 9),
+	"Dr. Aris": {"who": "axolotl apothecary", "color": Color(1.0, 0.7, 0.8), "cell": Vector2i(46, 25),
 		"lie": true, "lines": ["Lullaby-moss in the bread, in the wells, in the tea. The sleepers don't wake. They hum for the tower."]},
-	"Constable O'Malley": {"who": "hound constable", "color": Color(0.7, 0.5, 0.3), "cell": Vector2i(40, 22),
+	"Constable O'Malley": {"who": "hound constable", "color": Color(0.7, 0.5, 0.3), "cell": Vector2i(24, 23),
 		"lie": true, "lines": ["My records say there were no disappearances. I wrote that myself. I'm sorry. I was told to."]},
-	"Baker Barnaby": {"who": "bear baker", "color": Color(0.6, 0.4, 0.25), "cell": Vector2i(20, 22),
+	"Baker Barnaby": {"who": "bear baker", "color": Color(0.6, 0.4, 0.25), "cell": Vector2i(20, 29),
 		"lie": true, "lines": ["The doctor pays me double to mix lullaby-moss into every loaf. I thought it was flavouring. ...I thought."]},
 	"Fisherman": {"who": "frog fisherman", "color": Color(0.3, 0.7, 0.4), "cell": Vector2i(31, 38),
 		"lie": true, "lines": ["I rowed them to the pier at night. Sleeping. Forty of them. Your brother was the last."]},
 }
+## What the player sees. IDs (the keys of NPCS) are internal and never change.
+const DISPLAY := {
+	"Mayor Sterling": {"name": "Mayor Sterling", "title": "The Mayor"},
+	"Fifi": {"name": "Fifi & Gigi", "title": "The Poodle Twins"},
+	"Baker Barnaby": {"name": "Barnaby", "title": "The Baker"},
+	"Madame Clothilde": {"name": "Madame Clothilde", "title": "The Tailor"},
+	"Cinder": {"name": "Cinder", "title": "The Blacksmith"},
+	"Constable O'Malley": {"name": "Constable O'Malley", "title": "The Constable"},
+	"Dr. Aris": {"name": "Dr. Aris", "title": "The Doctor"},
+	"Fisherman": {"name": "Gilly", "title": "The Fisherman"},
+}
+
+## Draw bold text on any CanvasItem: the emboldened font plus a dark drop shadow so it reads on any background.
+func draw_bold(c: CanvasItem, pos: Vector2, text: String, width: float, size: int, col: Color = Color.WHITE) -> void:
+	c.draw_string(bold_font, pos + Vector2(2, 2), text, HORIZONTAL_ALIGNMENT_CENTER, width, size, Color(0, 0, 0, 0.8))
+	c.draw_string(bold_font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, width, size, col)
+
+
+func display_name(id: String) -> String:
+	return DISPLAY.get(id, {}).get("name", id)
+
+
+func display_title(id: String) -> String:
+	return DISPLAY.get(id, {}).get("title", "")
+
+
+## "Gilly, The Fisherman" with the name in bold for RichTextLabel (BBCode).
+func bold_name(id: String) -> String:
+	return "[b]%s[/b], %s" % [display_name(id), display_title(id)]
+
+
 const ORDER := ["Madame Clothilde", "Cinder", "Fifi", "Mayor Sterling", "Baker Barnaby", "Dr. Aris", "Constable O'Malley", "Fisherman"]
 
 # --- Interrogation modes ---
@@ -36,11 +67,11 @@ const ORDER := ["Madame Clothilde", "Cinder", "Fifi", "Mayor Sterling", "Baker B
 # gain = Truth Meter gained per node (meter fills at 100), radius = node capture radius,
 # linger = node fills by lingering inside it (no Space needed).
 const MODES := {
-	"probe": {"label": "NORMAL", "speed": 1.15, "density": 1.2, "gain": 20.0, "radius": 18.0, "linger": false,
+	"probe": {"label": "NORMAL", "speed": 1.15, "density": 1.2, "gain": 17.0, "radius": 18.0, "linger": false,
 		"hint": "Press them on inconsistencies. Standard attacks, normal Truth Nodes."},
-	"charm": {"label": "EASY", "speed": 0.8, "density": 0.9, "gain": 20.0, "radius": 44.0, "linger": false,
+	"charm": {"label": "EASY", "speed": 0.8, "density": 0.9, "gain": 17.0, "radius": 44.0, "linger": false,
 		"hint": "Slower attacks and a big Truth Node. Just pulse it."},
-	"confront": {"label": "HARD", "speed": 1.6, "density": 1.7, "gain": 34.0, "radius": 18.0, "linger": false,
+	"confront": {"label": "HARD", "speed": 1.6, "density": 1.7, "gain": 17.0, "radius": 18.0, "linger": false,
 		"hint": "Slam the facts on the table. Brutal attacks, but every Truth Node counts for more."},
 }
 
@@ -92,6 +123,7 @@ const QUESTIONS := {
 ## The one UI font. Uses assets/fonts/determination.ttf (Undertale-style) when present.
 const FONT_PATH := "res://assets/fonts/determination.ttf"
 var ui_font: Font = null
+var bold_font: Font = null
 
 
 func _ready() -> void:
@@ -99,6 +131,10 @@ func _ready() -> void:
 		ui_font = load(FONT_PATH)
 	if ui_font == null:
 		ui_font = ThemeDB.fallback_font
+	var fv := FontVariation.new()
+	fv.base_font = ui_font
+	fv.variation_embolden = 0.9            # synthetic bold
+	bold_font = fv
 	# Make every Control (labels in the town dialogue, HUD) use it too.
 	var theme := Theme.new()
 	theme.default_font = ui_font
