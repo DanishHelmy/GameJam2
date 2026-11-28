@@ -118,8 +118,17 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 			for i in hn:
 				var pos := (base if i == 0 else (soul + Vector2(rng.randf_range(-95, 95), rng.randf_range(-95, 95)))).clamp(Vector2(60, 60), SIZE - Vector2(60, 60))
 				var tt0 := drop * tl + i * 0.55
-				out.append({"kind": kind, "t": 0.0, "tele": tt0, "life": tt0 + 0.8, "pos": pos, "wave": wave})
+				out.append({"kind": kind, "t": 0.0, "tele": tt0, "life": tt0 + 0.8, "pos": pos, "wave": wave, "side": 1.0 if rng.randf() < 0.5 else -1.0})
 			return out
+		"anvil":       # blacksmith: target markers lock on, then heavy anvils fall one after another
+			var an := []
+			var cnt := mini(3, 1 + (extra + 1) / 2)
+			var fall := clampf(1.5 / sp, 0.8, 1.8)
+			for i in cnt:
+				var ap := (soul + Vector2(rng.randf_range(-70, 70), rng.randf_range(-70, 70))).clamp(Vector2(50, 50), SIZE - Vector2(50, 50))
+				var at := fall * tl + i * 0.6
+				an.append({"kind": kind, "t": 0.0, "tele": at, "life": at + 0.9, "pos": ap})
+			return an
 		"rocks":       # twins: stones from opposite sides
 			var ya := rng.randf_range(30, H - 30)
 			var yb := rng.randf_range(30, H - 30)
@@ -336,6 +345,8 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 			if tt <= 0.15:
 				return d <= HAMMER_R + rad
 			return tt <= 0.75 and absf(d - (HAMMER_R + (tt - 0.15) / 0.6 * float(a["wave"]))) <= 7.0 + rad
+		"anvil":
+			return tt <= 0.18 and p.distance_to(a["pos"]) <= 34.0 + rad
 		"sprint":
 			for r in a["runners"]:
 				var rp := _runner_pos(a, r, tt)
@@ -484,6 +495,18 @@ static func _draw_baton(c: CanvasItem, pv: Vector2, ang: float) -> void:
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+static func _draw_anvil(c: CanvasItem, p: Vector2) -> void:
+	c.draw_rect(Rect2(p + Vector2(-30, -20), Vector2(60, 12)), Color("1b1220"))
+	c.draw_rect(Rect2(p + Vector2(-27, -18), Vector2(54, 8)), Color(0.5, 0.52, 0.6))
+	c.draw_colored_polygon(PackedVector2Array([p + Vector2(-34, -20), p + Vector2(-48, -14), p + Vector2(-34, -10)]), Color("1b1220"))
+	c.draw_colored_polygon(PackedVector2Array([p + Vector2(-33, -18), p + Vector2(-43, -14), p + Vector2(-33, -12)]), Color(0.5, 0.52, 0.6))
+	c.draw_rect(Rect2(p + Vector2(-13, -9), Vector2(26, 12)), Color("1b1220"))
+	c.draw_rect(Rect2(p + Vector2(-10, -9), Vector2(20, 10)), Color(0.38, 0.4, 0.48))
+	c.draw_rect(Rect2(p + Vector2(-24, 2), Vector2(48, 12)), Color("1b1220"))
+	c.draw_rect(Rect2(p + Vector2(-21, 2), Vector2(42, 9)), Color(0.45, 0.47, 0.55))
+	c.draw_rect(Rect2(p + Vector2(-27, -18), Vector2(54, 3)), Color(0.78, 0.8, 0.88))
+
+
 static func _draw_hammer(c: CanvasItem, g: Vector2, ang: float) -> void:
 	c.draw_set_transform(g, ang, Vector2.ONE)
 	c.draw_rect(Rect2(-4, -7, 118, 14), Color("1b1220"))
@@ -584,9 +607,10 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 					_draw_scissors(c, o + (pr["p0"] as Vector2) + (pr["dir"] as Vector2) * dist, (pr["dir"] as Vector2).angle(), _snip_open(st))
 		"hammer":
 			var pos: Vector2 = o + (a["pos"] as Vector2)
-			var grip := pos + Vector2(62, -92)                     # where the smith's hand is
+			var sd: float = a["side"]
+			var grip := pos + Vector2(sd * 118.0, -14.0)           # the smith swings in from the side
 			var smack := (pos - grip).angle()
-			var raised := smack + 1.95
+			var raised := smack + sd * 1.95
 			if warn:
 				var kk := clampf(t / tele, 0.0, 1.0)
 				c.draw_circle(pos, HAMMER_R * kk, Color(1, 0.5, 0.2, 0.30))        # the marker locks on and fills
@@ -604,6 +628,23 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 				for i in 8:                                              # sparks off the impact
 					var sa := i * TAU / 8.0
 					c.draw_circle(pos + Vector2.from_angle(sa) * (HAMMER_R * 0.6 + (tt - 0.15) * 160.0), 3.0, Color(1, 0.85, 0.4, 1.0 - (tt - 0.15) / 0.6))
+		"anvil":
+			var ap: Vector2 = o + (a["pos"] as Vector2)
+			if warn:
+				var kk := clampf(t / tele, 0.0, 1.0)
+				c.draw_circle(ap, 34.0 * kk, Color(1, 0.4, 0.2, 0.28))
+				c.draw_arc(ap, 34.0, 0.0, TAU, 28, Color(1, 0.55, 0.25, fl + 0.2), 3.0)
+				c.draw_line(ap + Vector2(-14, 0), ap + Vector2(14, 0), Color(1, 0.55, 0.25, fl + 0.2), 2.0)
+				c.draw_line(ap + Vector2(0, -14), ap + Vector2(0, 14), Color(1, 0.55, 0.25, fl + 0.2), 2.0)
+				if t > tele - 0.35:                                   # the anvil plunges in from above the box
+					var left := (tele - t) / 0.35
+					_draw_anvil(c, ap + Vector2(0, -left * 360.0 - 6.0))
+			elif tt <= 0.18:
+				c.draw_circle(ap, 34.0, Color(1, 0.95, 0.7))
+				_draw_anvil(c, ap + Vector2(0, -6))
+			elif tt <= 0.9:
+				_draw_anvil(c, ap + Vector2(0, -6))
+				c.draw_arc(ap, 34.0 + (tt - 0.18) * 50.0, 0.0, TAU, 30, Color(1, 0.8, 0.4, 1.0 - (tt - 0.18) / 0.72), 4.0)
 		"sprint":
 			for r in a["runners"]:
 				var ln: float = r["lane"]

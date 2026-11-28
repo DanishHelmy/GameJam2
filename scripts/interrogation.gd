@@ -10,7 +10,9 @@ const Burst := preload("res://scripts/burst.gd")
 const BOX := Rect2(376, 232, 400, 290)
 const GLASS_RADIUS := 8.0
 const SPEED := 215.0
-const MAX_HP := 4
+const MAX_HP := 5
+const HEART_GAP := {"charm": 14.0, "probe": 20.0, "confront": 30.0}     # seconds between hearts: more often on EASY
+const HEART_LIFE := 7.0
 const INVULN_TIME := 1.1
 const SHIELD_RECHARGE := 5.0
 const NODE_LIFE := 4.5
@@ -63,6 +65,10 @@ var bursts: Array = []
 var box_glow := 0.0
 var state := "playing"       # playing / won / lost
 var end_t := 0.0
+var heart_active := false
+var heart_pos := Vector2.ZERO
+var heart_age := 0.0
+var heart_gap := 8.0
 var whirl_next := 0.0                    # earliest time the next whirlpool may appear
 var tutorial := not Game.tutorial_seen   # first fight: a how-to-play screen before anything starts
 var remaining := 0                       # how many people are still left to question after this win
@@ -264,6 +270,7 @@ func _process(delta: float) -> void:
 				break
 
 	_update_node(delta)
+	_update_heart(delta)
 	_check_cracks()
 	if state == "playing" and meter >= 100.0 and t >= MIN_FIGHT:
 		state = "won"
@@ -296,6 +303,50 @@ func _say_defeat() -> void:
 	else:
 		smood = "grin"
 		smood_t = 99.0
+
+
+## A heart appears in the box now and then; touch it to heal 1 HP. How often depends on the difficulty.
+func _update_heart(delta: float) -> void:
+	if heart_active:
+		heart_age += delta
+		if soul.distance_to(heart_pos) <= 18.0 + GLASS_RADIUS:
+			heart_active = false
+			heart_gap = HEART_GAP[mode_id]
+			if hp < MAX_HP:
+				hp += 1
+			bursts.append(Burst.make(BOX.position + heart_pos, "+1 HP", Color(1.0, 0.45, 0.6), rng))
+			Sfx.play("collect")
+		elif heart_age >= HEART_LIFE:
+			heart_active = false
+			heart_gap = HEART_GAP[mode_id] * 0.5
+		return
+	heart_gap -= delta
+	if heart_gap <= 0.0 and hp < MAX_HP:
+		heart_active = true
+		heart_age = 0.0
+		heart_pos = Vector2(rng.randf_range(40, BOX.size.x - 40), rng.randf_range(40, BOX.size.y - 40))
+		if heart_pos.distance_to(soul) < 80.0:
+			heart_pos = BOX.size - heart_pos
+
+
+func _draw_heart_pickup() -> void:
+	if not heart_active:
+		return
+	var p := BOX.position + heart_pos
+	var left := HEART_LIFE - heart_age
+	if left < 2.0 and int(heart_age * 8.0) % 2 == 0:
+		return                                              # blinks before it vanishes
+	var bob := sin(t * 5.0) * 3.0
+	var col := Color(1.0, 0.3, 0.45)
+	draw_circle(p + Vector2(0, bob), 20.0, Color(1, 0.4, 0.55, 0.18))
+	draw_circle(p + Vector2(-6, -4 + bob), 9.0, Color("2b0f1c"))
+	draw_circle(p + Vector2(6, -4 + bob), 9.0, Color("2b0f1c"))
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-16, -1 + bob), p + Vector2(16, -1 + bob), p + Vector2(0, 17 + bob)]), Color("2b0f1c"))
+	draw_circle(p + Vector2(-6, -4 + bob), 7.0, col)
+	draw_circle(p + Vector2(6, -4 + bob), 7.0, col)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-13, -1 + bob), p + Vector2(13, -1 + bob), p + Vector2(0, 14 + bob)]), col)
+	draw_circle(p + Vector2(-8, -7 + bob), 2.5, Color(1, 0.8, 0.85))
+
 
 
 func _fish_alive() -> bool:
@@ -524,6 +575,7 @@ func _draw() -> void:
 	if pulse >= 0.0:
 		var pr := 22.0 + 30.0 * (pulse / PULSE_TIME)
 		draw_arc(BOX.position + soul, pr, 0.0, TAU, 32, Color(1, 1, 0.6, 1.0 - pulse / PULSE_TIME), 3.0)
+	_draw_heart_pickup()
 	_draw_glass(BOX.position + soul)
 	for bu in bursts:
 		Burst.draw(bu, self, font)
@@ -541,7 +593,7 @@ func _draw() -> void:
 	draw_rect(Rect2(BOX.position.x + 60, y + 14, 340, 16), Color(0.15, 0.15, 0.15))
 	draw_rect(Rect2(BOX.position.x + 60, y + 14, 3.4 * meter, 16), Color(0.3, 0.95, 0.4))
 	draw_rect(Rect2(BOX.position.x + 60, y + 14, 340, 16), Color.WHITE, false, 2.0)
-	var tip := "%s  |  Move: WASD/Arrows   Pulse: SPACE or click on a green Truth Node" % mode["label"]
+	var tip := "%s  |  Move: WASD/Arrows   Pulse: SPACE or click on a green Truth Node   Hearts heal" % mode["label"]
 	draw_string(font, Vector2(BOX.position.x, y + 56), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
 	if Game.pet_found:
 		draw_string(font, Vector2(BOX.position.x + 250, y + 28), "Rufus shield: %s" % ("READY" if shield_ready else "..."), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.5, 0.9, 1.0))

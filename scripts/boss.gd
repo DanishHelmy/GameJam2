@@ -12,6 +12,8 @@ const BOX := Rect2(376, 232, 400, 290)
 const GLASS_RADIUS := 8.0
 const SPEED := 215.0
 const MAX_HP := 6
+const HEART_GAP := {"probe": 22.0, "charm": 22.0, "confront": 22.0}
+const HEART_LIFE := 7.0
 const INVULN_TIME := 1.1
 const SHIELD_RECHARGE := 5.0
 const TIME_LIMIT := 260.0
@@ -51,6 +53,11 @@ var dog_helped := 0
 var dog_pos := Vector2.ZERO  # box-local
 var dog_wait := 2.0          # seconds before the dog will go for a cage
 var dog_t := 0.0
+var heart_active := false
+var heart_pos := Vector2.ZERO
+var heart_age := 0.0
+var heart_gap := 10.0
+const mode_id := "probe"
 var whirl_next := 0.0
 var spawn_gap := 0.0                     # at most one new attack every so often, whoever it is
 var line := ""
@@ -123,6 +130,7 @@ func _process(delta: float) -> void:
 	if line_t > 3.6:
 		_bark()
 	_update_dog(delta)
+	_update_heart(delta)
 	if dog_state != "none" and dog_state != "gone" and dog_state != "leave" and not shield_ready:
 		shield_timer -= delta
 		if shield_timer <= 0.0:
@@ -215,6 +223,50 @@ func _free_cage(label: String) -> void:
 	meter = minf(100.0, meter + FREE_GAIN)
 	cage_active = false
 	cage_gap = CAGE_GAP
+
+
+## A heart appears in the box now and then; touch it to heal 1 HP. How often depends on the difficulty.
+func _update_heart(delta: float) -> void:
+	if heart_active:
+		heart_age += delta
+		if soul.distance_to(heart_pos) <= 18.0 + GLASS_RADIUS:
+			heart_active = false
+			heart_gap = HEART_GAP[mode_id]
+			if hp < MAX_HP:
+				hp += 1
+			bursts.append(Burst.make(BOX.position + heart_pos, "+1 HP", Color(1.0, 0.45, 0.6), rng))
+			Sfx.play("collect")
+		elif heart_age >= HEART_LIFE:
+			heart_active = false
+			heart_gap = HEART_GAP[mode_id] * 0.5
+		return
+	heart_gap -= delta
+	if heart_gap <= 0.0 and hp < MAX_HP:
+		heart_active = true
+		heart_age = 0.0
+		heart_pos = Vector2(rng.randf_range(40, BOX.size.x - 40), rng.randf_range(40, BOX.size.y - 40))
+		if heart_pos.distance_to(soul) < 80.0:
+			heart_pos = BOX.size - heart_pos
+
+
+func _draw_heart_pickup() -> void:
+	if not heart_active:
+		return
+	var p := BOX.position + heart_pos
+	var left := HEART_LIFE - heart_age
+	if left < 2.0 and int(heart_age * 8.0) % 2 == 0:
+		return                                              # blinks before it vanishes
+	var bob := sin(t * 5.0) * 3.0
+	var col := Color(1.0, 0.3, 0.45)
+	draw_circle(p + Vector2(0, bob), 20.0, Color(1, 0.4, 0.55, 0.18))
+	draw_circle(p + Vector2(-6, -4 + bob), 9.0, Color("2b0f1c"))
+	draw_circle(p + Vector2(6, -4 + bob), 9.0, Color("2b0f1c"))
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-16, -1 + bob), p + Vector2(16, -1 + bob), p + Vector2(0, 17 + bob)]), Color("2b0f1c"))
+	draw_circle(p + Vector2(-6, -4 + bob), 7.0, col)
+	draw_circle(p + Vector2(6, -4 + bob), 7.0, col)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-13, -1 + bob), p + Vector2(13, -1 + bob), p + Vector2(0, 14 + bob)]), col)
+	draw_circle(p + Vector2(-8, -7 + bob), 2.5, Color(1, 0.8, 0.85))
+
 
 
 ## The dog trails you, dashes to a cage to free it (at most DOG_HELPS times), then runs out of the box.
@@ -359,6 +411,7 @@ func _draw() -> void:
 			draw_arc(BOX.position + soul, pr, 0.0, TAU, 32, Color(1, 1, 0.6, 1.0 - pulse / PULSE_TIME), 3.0)
 	if dog_state != "none" and dog_state != "gone":
 		_draw_dog(BOX.position + dog_pos, dog_state == "dash" or dog_state == "leave")
+	_draw_heart_pickup()
 	_draw_glass(BOX.position + soul)
 	for bu in bursts:
 		Burst.draw(bu, self, font)
