@@ -1,0 +1,21 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Night in Stillwater"
+run/main_scene="res://scenes/town.tscn"
+config/features=PackedStringArray("4.7")
+
+[display]
+
+window/size/viewport_width=1152
+window/size/viewport_height=648
+
+[autoload]
+
+Game="*res://scripts/game.gd"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
