@@ -84,7 +84,7 @@ func _ready() -> void:
 
 ## NPCs get angrier the further into the evening it is.
 func _tier() -> int:
-	var n := Game.night_amount()
+	var n := Game.story_amount()
 	return 1 if n < 0.34 else (2 if n < 0.67 else 3)
 
 

@@ -4,29 +4,29 @@ extends Node
 ## then they all gather at the clocktower for the final boss.
 
 const START_CELL := Vector2i(29, 35)        # on the pier, at the foot of the south road
-const PET_CELL := Vector2i(22, 28)    # the dumpster behind the shops: the dog is rummaging here
+const PET_CELL := Vector2i(22, 33)    # the dumpster behind the shops: the dog is rummaging here
 const DAY_LENGTH := 480.0          # seconds of exploring for the sky to go from noon to full night
 const DOG_HELPS := 2                  # in the boss fight the dog frees at most this many sleepers, then runs off
-const FINAL_BOSS_CELL := Vector2i(34, 11)    # in front of the clocktower
+const FINAL_BOSS_CELL := Vector2i(38, 15)    # in front of the clocktower
 
 # The 7 fighters. Fifi and Gigi are one fight. "cell" is where they stand in town.
 # who = species/job, kind = attack styles (see attacks.gd), lines = what they say after you crack them.
 const NPCS := {
-	"Madame Clothilde": {"who": "spider seamstress", "color": Color(0.55, 0.2, 0.55), "cell": Vector2i(16, 16),
+	"Madame Clothilde": {"who": "spider seamstress", "color": Color(0.55, 0.2, 0.55), "cell": Vector2i(19, 13),
 		"lie": true, "lines": ["Darling, a doctor ordered forty black coats, all in one size. Sleepers' sizes. Your brother measured for one, once."]},
-	"Cinder": {"who": "salamander blacksmith", "color": Color(0.9, 0.35, 0.15), "cell": Vector2i(52, 16),
+	"Cinder": {"who": "salamander blacksmith", "color": Color(0.9, 0.35, 0.15), "cell": Vector2i(48, 23),
 		"lie": true, "lines": ["I forged a cellar key for the clocktower. A.A. paid in advance. I never asked what for."]},
-	"Fifi": {"who": "twin gossips", "color": Color(0.9, 0.6, 0.8), "cell": Vector2i(47, 29),
+	"Fifi": {"who": "twin gossips", "color": Color(0.9, 0.6, 0.8), "cell": Vector2i(40, 32),
 		"lie": true, "lines": ["He's beneath the clocktower, with all the missing! Don't tell Gigi we told you!"]},
-	"Mayor Sterling": {"who": "goat mayor", "color": Color(0.9, 0.9, 0.85), "cell": Vector2i(29, 14),
+	"Mayor Sterling": {"who": "goat mayor", "color": Color(0.9, 0.9, 0.85), "cell": Vector2i(30, 9),
 		"lie": true, "lines": ["Hush-money budget: forty thousand. Everyone in town took it. Everyone knows. I'm so sorry."]},
-	"Dr. Aris": {"who": "axolotl apothecary", "color": Color(1.0, 0.7, 0.8), "cell": Vector2i(46, 25),
+	"Dr. Aris": {"who": "axolotl apothecary", "color": Color(1.0, 0.7, 0.8), "cell": Vector2i(40, 25),
 		"lie": true, "lines": ["Lullaby-moss in the bread, in the wells, in the tea. The sleepers don't wake. They hum for the tower."]},
-	"Constable O'Malley": {"who": "hound constable", "color": Color(0.7, 0.5, 0.3), "cell": Vector2i(24, 23),
+	"Constable O'Malley": {"who": "hound constable", "color": Color(0.7, 0.5, 0.3), "cell": Vector2i(17, 24),
 		"lie": true, "lines": ["My records say there were no disappearances. I wrote that myself. I'm sorry. I was told to."]},
-	"Baker Barnaby": {"who": "bear baker", "color": Color(0.6, 0.4, 0.25), "cell": Vector2i(20, 29),
+	"Baker Barnaby": {"who": "bear baker", "color": Color(0.6, 0.4, 0.25), "cell": Vector2i(17, 33),
 		"lie": true, "lines": ["The doctor pays me double to mix lullaby-moss into every loaf. I thought it was flavouring. ...I thought."]},
-	"Fisherman": {"who": "frog fisherman", "color": Color(0.3, 0.7, 0.4), "cell": Vector2i(31, 38),
+	"Fisherman": {"who": "frog fisherman", "color": Color(0.3, 0.7, 0.4), "cell": Vector2i(32, 38),
 		"lie": true, "lines": ["I rowed them to the pier at night. Sleeping. Forty of them. Your brother was the last."]},
 }
 ## What the player sees. IDs (the keys of NPCS) are internal and never change.
@@ -169,7 +169,14 @@ func cracked_count() -> int:
 
 
 ## 0.0 = bright noon, 1.0 = full night.
+## The whole game is set at night, so the sky always looks like deep night.
 func night_amount() -> float:
+	return 1.0
+
+
+## How far the story has darkened: drives how angry people get and how the greetings read. This is the old
+## "sky" value, now kept separate from how the town looks.
+func story_amount() -> float:
 	var base := clampf(elapsed / DAY_LENGTH, 0.0, 1.0)
 	# Cracking townspeople also darkens the sky: the story always gets darker.
 	var story := float(cracked_count()) / float(ORDER.size())

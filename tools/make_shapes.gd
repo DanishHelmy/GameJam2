@@ -81,7 +81,27 @@ func pattern(img: Image, x: int, y: int, rows: Array, c: Color, flip: bool = fal
 
 
 ## A stick limb ending in a round hand or foot, like the artist's drawings.
+var walk := 0            # 0..3 walk phase used by limb(); 0 = standing still, drawn exactly as before
+var walk_on := false     # true while building the walk-cycle frames
+
+## A stick limb ending in a round hand or foot. While building walk frames, legs step (alternating forward /
+## lifted) and arms swing opposite to the legs. Which limb it is comes from where it starts: hips are low (y >= 28).
 func limb(img: Image, x0: float, y0: float, x1: float, y1: float) -> void:
+	if walk_on:
+		var is_leg := y0 >= 28.0
+		var left := x0 < 22.0                       # the character's left side on screen
+		# phase 1 = left leg forward, phase 3 = right leg forward, phases 0 and 2 = passing (feet together)
+		var fwd := 0.0
+		if walk == 1: fwd = 1.0
+		elif walk == 3: fwd = -1.0
+		var side := -1.0 if left else 1.0
+		if is_leg:
+			var lift := 5.0 if ((walk == 1 and left) or (walk == 3 and not left)) else 0.0
+			x1 += fwd * side * -5.0                # a long stride
+			y1 -= lift                             # the stepping foot comes well off the ground
+		else:
+			x1 += fwd * side * 5.0                 # arms swing the opposite way to the legs, wide
+			y1 += fwd * side * -4.0
 	line(img, x0, y0, x1, y1, INK, 2)
 	rect(img, int(x1) - 1, int(y1) - 1, 3, 3, INK)
 
@@ -154,8 +174,14 @@ func outline(img: Image) -> Image:
 
 
 func save(img: Image, name: String) -> void:
+	if walk_on:
+		frames_of[name] = frames_of.get(name, []) + [outline(img)]          # collect this phase for the walk sheet
+		return
 	outline(img).save_png(OUT + "shape_" + name + ".png")
 	print(name, " ", W, "x", H)
+
+
+var frames_of := {}
 
 
 # ------------------------------------------------------------------ characters
@@ -418,8 +444,7 @@ func doctor() -> void:
 	save(img, "doctor")
 
 
-func _init() -> void:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+func draw_all() -> void:
 	constable()
 	baker()
 	blacksmith()
@@ -430,6 +455,25 @@ func _init() -> void:
 	mayor()
 	investigator()
 	doctor()
+
+
+func _init() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	draw_all()                                    # the standing pose: shape_<name>.png (unchanged)
+	# The walk cycle: 4 phases, each drawn with the limbs stepped and swung. Phases: legs-together, left forward,
+	# legs-together, right forward. Saved as one wide sheet, walk_<name>.png (4 frames of 44 x 40).
+	walk_on = true
+	for ph in [0, 1, 2, 3]:
+		walk = ph
+		draw_all()
+	walk_on = false
+	for n in frames_of:
+		var sheet := Image.create(W * 4, H, false, Image.FORMAT_RGBA8)
+		sheet.fill(Color(0, 0, 0, 0))
+		for i in 4:
+			sheet.blit_rect(frames_of[n][i], Rect2i(0, 0, W, H), Vector2i(i * W, 0))
+		sheet.save_png(OUT + "walk_" + n + ".png")
+	print("walk sheets: ", frames_of.size())
 	var names := ["constable", "baker", "blacksmith", "tailor", "fisherman", "fifi", "gigi", "mayor", "investigator", "doctor"]
 	var cs := Image.create(names.size() * 48, 44, false, Image.FORMAT_RGBA8)
 	cs.fill(Color("5cb85c"))

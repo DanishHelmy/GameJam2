@@ -18,17 +18,22 @@ const WALK := ["g", "p", "c", "m", "s", "k"]
 
 # sprite, left tile x, bottom tile row (door step row), width in tiles
 # sprite, left tile x, door-step row, width in tiles. The original cottages (tools/make_objects.gd).
+## sprite, left tile x, bottom row (the row the door sits on), width in tiles, base height in tiles (the part you can't walk through).
+## Positions follow assets/Layout of town.jpg. Each named building has its owner standing in front of the door.
 const HOUSES := [
-	# north: the mayor's house on the main axis, houses and the clocktower beside it
-	["bld_mayor", 27, 10, 4], ["house_d", 21, 11, 3], ["house_b", 37, 11, 3], ["house_c", 8, 9, 4],
-	# west: tailor, a house cluster, the police, the bakery
-	["house_a", 18, 14, 4], ["house_d", 10, 15, 3], ["bld_police", 20, 22, 3], ["house_c", 9, 21, 4], ["house_a", 5, 26, 4],
-	["house_e", 16, 31, 4],
-	# east: the blacksmith, the clinic below it, the twins' house, and houses
-	["house_b", 51, 12, 3], ["house_e", 41, 16, 4], ["bld_clinic", 43, 22, 4], ["house_c", 52, 24, 4],
-	["bld_twins", 40, 31, 5], ["house_d", 50, 31, 3],
+	["bld_mayor", 28, 8, 4, 3],                      # north, on the north road
+	["house_a", 17, 12, 4, 2],                       # the tailor (upper left)
+	["bld_police", 16, 23, 3, 3],                    # the police, west of the plaza
+	["house_c", 15, 32, 4, 2],                       # the baker's shop, lower left
+	["bld_clinic", 38, 24, 4, 2],                    # the doctor's clinic, east
+	["bld_twins", 38, 31, 5, 2],                     # the poodle twins' house, south-east
+	["house_e", 46, 22, 4, 2],                       # the blacksmith, far east, below the east road
+	# the little houses scattered around (as in the picture)
+	["house_d", 11, 8, 3, 2], ["house_b", 9, 14, 3, 2], ["house_b", 11, 27, 3, 2],
+	["house_d", 43, 25, 3, 2],
 ]
 
+const LAMPS := [Vector2i(28, 34), Vector2i(31, 34), Vector2i(27, 24), Vector2i(32, 24), Vector2i(27, 14), Vector2i(32, 14), Vector2i(34, 9), Vector2i(26, 9)]
 var ground: Array = []      # ground char per cell
 var obj: Array = []         # "" or H D T G K F S X (blocked)
 var things: Array = []      # {"tex", "pos", "size", "y"} y-sorted sprites
@@ -85,7 +90,19 @@ func _shape(name: String) -> Texture2D:
 
 
 ## Draw a character sprite with its feet at `feet`, scaled to SHAPE_H tall. Falls back to nothing if missing.
-func _draw_shape(name: String, feet: Vector2, tint: Color = Color.WHITE, flip: bool = false, bob: float = 0.0) -> void:
+var walk_tex := {}
+
+
+func _walk_sheet(name: String) -> Texture2D:
+	if not walk_tex.has(name):
+		var path := ART + "walk_" + name + ".png"
+		walk_tex[name] = load(path) if ResourceLoader.exists(path) else null
+	return walk_tex[name]
+
+
+## Draw a character with its feet at `feet`. When `walk_speed` > 0 it plays the walk cycle (legs step, arms swing);
+## the cycle runs faster the faster they move. Standing still draws the normal pose.
+func _draw_shape(name: String, feet: Vector2, tint: Color = Color.WHITE, flip: bool = false, bob: float = 0.0, walk_speed: float = 0.0) -> void:
 	var tx := _shape(name)
 	if tx == null:
 		return
@@ -93,12 +110,21 @@ func _draw_shape(name: String, feet: Vector2, tint: Color = Color.WHITE, flip: b
 	var sz := Vector2(tx.get_width(), tx.get_height()) * sc
 	draw_circle(feet + Vector2(0, -2), sz.x * 0.32, Color(0, 0, 0, 0.18))
 	var pos := Vector2(feet.x - sz.x / 2.0, feet.y - sz.y + bob)
+	var src := Rect2(Vector2.ZERO, tx.get_size())
+	var draw_tex: Texture2D = tx
+	if walk_speed > 0.0:
+		var ws := _walk_sheet(name)
+		if ws != null:
+			var fw := float(ws.get_width()) / 4.0
+			var frame := int(t * (6.0 + walk_speed * 0.02)) % 4            # a faster walk steps faster
+			src = Rect2(frame * fw, 0, fw, float(ws.get_height()))
+			draw_tex = ws
 	if flip:
 		draw_set_transform(Vector2(feet.x, 0.0), 0.0, Vector2(-1.0, 1.0))
-		draw_texture_rect(tx, Rect2(Vector2(-sz.x / 2.0, pos.y), sz), false, tint)
+		draw_texture_rect_region(draw_tex, Rect2(Vector2(-sz.x / 2.0, pos.y), sz), src, tint)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_texture_rect(tx, Rect2(pos, sz), false, tint)
+		draw_texture_rect_region(draw_tex, Rect2(pos, sz), src, tint)
 
 
 func _t(n: String) -> Texture2D:
@@ -120,6 +146,7 @@ func _ready() -> void:
 	camera.limit_top = 0
 	camera.limit_right = W * TILE
 	camera.limit_bottom = H * TILE
+	_build_night()
 
 	var mood := CanvasLayer.new()
 	mood.layer = 1
@@ -175,7 +202,7 @@ func _ready() -> void:
 	if not Game.result.is_empty():
 		_finish_interrogation()
 	elif Game.elapsed == 0.0 and Game.cracked_count() == 0:
-		_say("Stillwater, noon. Every shutter is open, every smile is wide. You came here looking for your brother, who vanished four years ago. Question everyone. Somebody here knows where he is.")
+		_say("Stillwater, after dark. Every window glows, every smile is wide. You came here looking for your brother, who vanished four years ago. Question everyone. Somebody here knows where he is.")
 
 
 ## Draw a continuous 2-wide road from a to b (horizontal leg then vertical leg). Roads are built from
@@ -243,54 +270,60 @@ func _build_map() -> void:
 		o.resize(W)
 		o.fill("")
 		obj.append(o)
-	# Water along the whole south edge, with a sandy shore.
+	# Water along the whole south edge, with a sandy shore (the bank curves in around the pier).
 	_fill(0, 38, W, 6, "s")
 	_fill(0, 40, W, 4, "w")
-	# The plaza first, then roads out of it. Every road is drawn between waypoints, so the network is connected.
-	_fill(26, 17, 8, 8, "c")       # plaza (fountain in the middle)
-	_road(Vector2i(29, 12), Vector2i(29, 17))        # north: plaza -> mayor's house
-	_road(Vector2i(29, 25), Vector2i(29, 37))        # south: plaza -> pier
-	_road(Vector2i(14, 17), Vector2i(26, 17))        # west: plaza -> tailor junction
-	_road(Vector2i(14, 12), Vector2i(14, 17))        # up to the tailor
-	_road(Vector2i(8, 19), Vector2i(14, 17))         # branch to the far-west houses
-	_road(Vector2i(19, 23), Vector2i(26, 23))        # west: plaza -> police
-	_road(Vector2i(19, 23), Vector2i(19, 31))        # down to the bakery
-	_road(Vector2i(13, 31), Vector2i(29, 31))        # lower-west lane to the south road
-	_road(Vector2i(34, 17), Vector2i(52, 17))        # east: plaza -> blacksmith
-	_road(Vector2i(46, 17), Vector2i(46, 24))        # down to the clinic
-	_road(Vector2i(30, 29), Vector2i(46, 29))        # east lower road to the twins
-	_road(Vector2i(46, 29), Vector2i(50, 29))        # lane to the twins' junction
-	_fill(29, 36, 2, 6, "k")       # pier planks
-	# Buildings.
+	# The round plaza in the middle, then cobblestone roads out of it. Every road is drawn between waypoints,
+	# so the network is one connected piece, and each ends at a door.
+	_fill(26, 15, 8, 8, "c")
+	_road(Vector2i(29, 9), Vector2i(29, 15))         # north: plaza -> mayor's door
+	_road(Vector2i(29, 23), Vector2i(29, 37))        # south: plaza -> pier
+	_road(Vector2i(18, 16), Vector2i(26, 16))        # west: plaza -> the tailor junction
+	_road(Vector2i(18, 13), Vector2i(18, 16))        # up to the tailor's door
+	_road(Vector2i(11, 18), Vector2i(18, 16))        # branch out to the far-west houses
+	_road(Vector2i(17, 24), Vector2i(26, 21))        # plaza -> the police
+	_road(Vector2i(17, 24), Vector2i(17, 22))
+	_road(Vector2i(17, 25), Vector2i(17, 31))        # police -> down to the baker
+	_road(Vector2i(17, 31), Vector2i(29, 31))        # baker -> the south road
+	_road(Vector2i(34, 17), Vector2i(47, 17))        # east: plaza -> the blacksmith
+	_road(Vector2i(44, 17), Vector2i(44, 23))        # down the west side of the forge
+	_road(Vector2i(44, 22), Vector2i(48, 22))        # and along the front of it, to the door
+	_road(Vector2i(40, 17), Vector2i(40, 24))        # down from the east road to the tile in front of the clinic's door
+	_road(Vector2i(30, 32), Vector2i(44, 32))        # the lower east road, running in FRONT of the twins' house
+	_road(Vector2i(44, 24), Vector2i(44, 32))        # a link up the east side, past the clinic
+	_road(Vector2i(40, 24), Vector2i(44, 24))        # the lane along the front of the clinic
+	_fill(29, 36, 2, 6, "k")       # the pier
+	# Buildings. The base of each is blocked; the door row is left free so you can walk up to the door.
 	for h in HOUSES:
 		var x: int = h[1]
 		var yb: int = h[2]
 		var tw: int = h[3]
-		_block(x, yb - 4, tw, 4, "H")
-		obj[yb - 1][x] = "D"
-		if ground[yb][x] == "g":
-			ground[yb][x] = "p"
+		var bh: int = h[4]
+		_block(x, yb - bh, tw, bh, "H")
+		obj[yb - 1][x + tw / 2] = "D"
 		_thing(h[0], (x + tw / 2.0) * TILE, yb * TILE)
-		_path_to_road(x, yb)
-	# Fountain in the middle of the plaza, the clocktower north-east, market stalls, and the fisherman's boat.
-	_block(28, 19, 4, 3, "F")
-	_thing("fountain", 30.0 * TILE, 22.0 * TILE)
-	_block(35, 7, 3, 3, "K")
-	_thing("clocktower", 36.5 * TILE, 10.0 * TILE)
-	for st in [Vector2i(26, 24), Vector2i(32, 24)]:
+		_path_to_road(x + tw / 2, yb)
+	# The fountain: smaller, and sitting wholly inside the plaza so it never overhangs the floor.
+	_block(29, 18, 2, 2, "F")
+	_thing("fountain_small", 30.0 * TILE, 20.0 * TILE, 3.0)
+	# The clocktower stands alone in the open, east of the mayor, with nothing in front of or behind it.
+	_block(37, 11, 3, 3, "K")
+	_thing("clocktower", 38.5 * TILE, 14.0 * TILE)
+	# Market stalls on the plaza's rim, the fisherman's boat beside the pier.
+	for st in [Vector2i(26, 21), Vector2i(32, 21)]:
 		_block(st.x, st.y, 2, 1, "S")
 		_thing("stall", (st.x + 1) * TILE, (st.y + 1) * TILE)
-	_thing("boat", 34.0 * TILE, 41.0 * TILE)
-	# Street furniture.
-	for l in [Vector2i(27, 20), Vector2i(34, 20), Vector2i(31, 15), Vector2i(31, 33), Vector2i(24, 17), Vector2i(36, 17), Vector2i(21, 29), Vector2i(41, 29)]:
+	_thing("boat", 33.0 * TILE, 41.0 * TILE)
+	# Street lamps along the south road and by the pier, like the picture.
+	for l in LAMPS:
 		_on_cell("lamp", l.x, l.y)
-	for b in [Vector2i(12, 13), Vector2i(25, 13), Vector2i(35, 14), Vector2i(48, 20), Vector2i(23, 28), Vector2i(38, 26), Vector2i(7, 24), Vector2i(26, 34), Vector2i(34, 34)]:
+	for b in [Vector2i(13, 13), Vector2i(24, 12), Vector2i(35, 21), Vector2i(48, 24), Vector2i(23, 28), Vector2i(35, 26), Vector2i(8, 22), Vector2i(26, 34), Vector2i(34, 34)]:
 		_on_cell("bush", b.x, b.y)
-	_on_cell("dumpster", 21, 27)           # the dog rummages here, behind the bakery
-	_on_cell("crate", 19, 29)
-	_on_cell("barrel", 20, 30)
-	_on_cell("bench", 33, 14)
-	_on_cell("bench", 27, 15)
+	_on_cell("dumpster", 21, 33)           # the dog rummages here, beside the baker's shop
+	_on_cell("crate", 19, 34)
+	_on_cell("barrel", 20, 35)
+	_on_cell("bench", 33, 13)
+	_on_cell("bench", 25, 13)
 	# Trees: dense around the edge, scattered inside (deterministic, kept clear of paths).
 	var keep := {}
 	for n in Game.NPCS:
@@ -328,7 +361,7 @@ func _refresh_hud() -> void:
 	var goal := "Questioned: %d/%d" % [Game.cracked_count(), Game.ORDER.size()]
 	if Game.all_cracked():
 		goal = "Everyone's gathering at the CLOCKTOWER"
-	hud.text = "%s  |  %s%s" % [_clock_text(), goal, pet]
+	hud.text = "%s%s" % [goal, pet]
 
 
 func _clock_text() -> String:
@@ -336,15 +369,58 @@ func _clock_text() -> String:
 	return "Noon" if n < 0.15 else ("Afternoon" if n < 0.4 else ("Sunset" if n < 0.7 else "Night"))
 
 
+const NIGHT_TINT := Color(0.30, 0.38, 0.58)     # the deep blue-green of the night picture
+const WINDOW_LIGHT := Color(1.0, 0.78, 0.42)
+var night_mod: CanvasModulate
+var light_tex: GradientTexture2D
+var player_light: PointLight2D
+
+
+func _glow_texture() -> GradientTexture2D:
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	g.offsets = PackedFloat32Array([0.0, 1.0])
+	var tx := GradientTexture2D.new()
+	tx.gradient = g
+	tx.width = 256
+	tx.height = 256
+	tx.fill = GradientTexture2D.FILL_RADIAL
+	tx.fill_from = Vector2(0.5, 0.5)
+	tx.fill_to = Vector2(1.0, 0.5)
+	return tx
+
+
+func _add_glow(pos: Vector2, radius: float, color: Color, energy: float) -> PointLight2D:
+	var l := PointLight2D.new()
+	l.texture = light_tex
+	l.texture_scale = radius / 128.0
+	l.color = color
+	l.energy = energy
+	l.position = pos
+	add_child(l)
+	return l
+
+
+## Night: tint the world and light the windows, lamps, the forge and the player's lantern.
+func _build_night() -> void:
+	light_tex = _glow_texture()
+	night_mod = CanvasModulate.new()
+	night_mod.color = NIGHT_TINT
+	add_child(night_mod)
+	for h in HOUSES:                                    # a warm glow at every house's windows
+		var tw: int = h[3]
+		var wx: float = (h[1] + tw / 2.0) * TILE
+		var wy: float = (h[2] - 1.2) * TILE
+		_add_glow(Vector2(wx, wy), 60.0 + tw * 10.0, WINDOW_LIGHT, 0.7)
+	for l in LAMPS:                                     # a pool of light under each street lamp
+		_add_glow(Vector2((l.x + 0.5) * TILE, (l.y + 0.3) * TILE), 105.0, WINDOW_LIGHT, 0.85)
+	_add_glow(Vector2(48.5 * TILE, 21.0 * TILE), 130.0, Color(1.0, 0.5, 0.2), 1.2)     # the forge's fire
+	player_light = _add_glow(ppos, 130.0, Color(1.0, 0.82, 0.5), 0.75)                 # the investigator's lantern
+
+
 func _update_sky() -> void:
-	var n := Game.night_amount()
-	# noon: clear -> sunset: warm orange -> night: deep blue-purple
-	var warm := Color(1.0, 0.55, 0.25, 0.28 * clampf(n * 2.0, 0.0, 1.0) * (1.0 - clampf((n - 0.5) * 2.0, 0.0, 1.0)))
-	var cold := Color(0.08, 0.08, 0.28, 0.72 * clampf((n - 0.35) / 0.65, 0.0, 1.0))
-	dusk.color = Color(warm.r * warm.a + cold.r * cold.a, warm.g * warm.a + cold.g * cold.a, warm.b * warm.a + cold.b * cold.a, 1.0 - (1.0 - warm.a) * (1.0 - cold.a))
-	if dusk.color.a > 0.0:
-		var a := dusk.color.a
-		dusk.color = Color(dusk.color.r / a, dusk.color.g / a, dusk.color.b / a, a)
+	# Always night: a soft cold haze on top of the tinted world, plus a little extra fog as the story darkens.
+	dusk.color = Color(0.05, 0.1, 0.22, 0.12 + 0.10 * Game.story_amount())
 
 
 func _center(c: Vector2i) -> Vector2:
@@ -429,6 +505,9 @@ func _front_cell() -> Vector2i:
 
 func _process(delta: float) -> void:
 	t += delta
+	if player_light != null:
+		player_light.position = ppos + Vector2(0, -6)
+		player_light.energy = 0.9 + 0.06 * sin(t * 7.0)      # a faint flicker
 	if not in_dialogue and not menu_open:
 		Game.elapsed += delta
 	if int(t * 4.0) != int((t - delta) * 4.0):
@@ -563,7 +642,7 @@ func _refresh_menu() -> void:
 	var d: Dictionary = Game.NPCS[menu_npc]
 	text.add_theme_color_override("default_color", Color.WHITE)
 	if menu_stage == "main":
-		var mood := "smiles too widely at you" if Game.night_amount() < 0.4 else ("eyes you warily" if Game.night_amount() < 0.7 else "glares at you")
+		var mood := "smiles too widely at you" if Game.story_amount() < 0.4 else ("eyes you warily" if Game.story_amount() < 0.7 else "glares at you")
 		text.text = "[center]* %s %s.[/center]" % [Game.bold_name(menu_npc), mood]
 		_layout_menu_labels()
 	elif menu_stage == "pick":
@@ -779,9 +858,10 @@ func _draw() -> void:
 
 	# Player (placeholder).
 	var pp := ppos
-	var walk_bob := absf(sin(t * 11.0)) * 3.0 if moving else 0.0
+	var walk_bob := absf(sin(t * 11.0)) * 2.0 if moving else 0.0
+	var walk_v := vel.length() if moving else 0.0
 	items.append({"y": pp.y + 16, "f": func():
-		_draw_shape("investigator", pp + Vector2(0, 16), Color.WHITE, face_vec.x > 0.1, -walk_bob)})
+		_draw_shape("investigator", pp + Vector2(0, 16), Color.WHITE, face_vec.x > 0.1, -walk_bob, walk_v)})
 
 	items.sort_custom(func(a, b): return a["y"] < b["y"])
 	for it in items:
