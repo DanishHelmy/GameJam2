@@ -240,8 +240,6 @@ var frames_of := {}
 ## Yellow star with a grumpy face, a navy police cap with a gold badge, and a baton.
 func constable() -> void:
 	var img := newimg()
-	limb(img, 11, 31, 10, 38)
-	limb(img, 33, 31, 34, 38)
 	var pts: Array = []
 	for i in 10:
 		var ang := -PI / 2.0 + i * PI / 5.0
@@ -258,8 +256,10 @@ func constable() -> void:
 	rect(img, 20, 8, 4, 4, Color("ffd23a"))
 	px(img, 21, 9, Color("fff3a0"))
 	# arms are drawn over the star so they show: left arm hangs, right arm holds up a police baton
-	limb(img, 6, 20, 1, 26)
-	limb(img, 36, 20, 41, 26)
+	limb(img, 14, 33, 13, 39)                       # legs come out of the star's lower points
+	limb(img, 30, 33, 31, 39)
+	limb(img, 5, 15, 1, 24)                         # left arm hangs from the left point
+	limb(img, 39, 15, 41, 23)                       # right arm holds the baton
 	rect(img, 40, 10, 4, 15, Color("0c0f1c"))        # the baton: dark club, outlined
 	rect(img, 41, 11, 2, 13, Color("2a3566"))
 	rect(img, 41, 15, 2, 2, Color("e8ecff"))         # reflective band
@@ -345,21 +345,31 @@ func blacksmith() -> void:
 ## Pink yarn ball with a winking face and a pair of scissors in each hand.
 func tailor() -> void:
 	var img := newimg()
-	limb(img, 17, 29, 16, 38)
-	limb(img, 27, 29, 28, 38)
-	limb(img, 8, 22, 4, 28)
-	limb(img, 35, 22, 39, 28)
+	limb(img, 17, 33, 16, 38)
+	limb(img, 27, 33, 28, 38)
+	limb(img, 12, 19, 4, 27)
+	limb(img, 32, 19, 39, 27)
+	var wood := Color("c98a4b")
+	var wood_hi := Color("e8b070")
+	var wood_lo := Color("8f5a2c")
 	var pink := Color("ff5fb4")
-	for blob in [[22.0, 18.0, 10.0], [13.0, 19.0, 7.0], [31.0, 19.0, 7.0], [17.0, 11.0, 7.0], [27.0, 11.0, 7.0], [16.0, 26.0, 6.0], [28.0, 26.0, 6.0]]:
-		ell(img, blob[0], blob[1], blob[2], blob[2], pink)
-	for blob in [[17.0, 10.0, 5.0], [10.0, 17.0, 4.0]]:
-		ell(img, blob[0], blob[1], blob[2], blob[2], Color("ff8fcc"))
-	for blob in [[28.0, 27.0, 5.0], [33.0, 21.0, 4.0]]:
-		ell(img, blob[0], blob[1], blob[2], blob[2], Color("e0409a"))
-	for c in [Vector2i(12, 14), Vector2i(20, 6), Vector2i(31, 13), Vector2i(14, 28), Vector2i(30, 29)]:
-		line(img, c.x, c.y, c.x + 2, c.y + 1, Color("ffd0ec"), 1)
-	face(img, 22, 19, "wink")
-	for px0 in [4, 39]:
+	# the wool wound on the middle of the spool
+	rect(img, 12, 8, 20, 25, pink)
+	for yy in range(10, 33, 4):                                  # diagonal strands of yarn
+		line(img, 12, yy, 31, yy - 4, Color("e0409a"), 1)
+		line(img, 12, yy + 2, 31, yy - 2, Color("ff8fcc"), 1)
+	# top and bottom wooden flanges
+	rect(img, 8, 3, 28, 6, wood)
+	rect(img, 8, 3, 28, 2, wood_hi)
+	rect(img, 8, 7, 28, 2, wood_lo)
+	rect(img, 8, 32, 28, 6, wood)
+	rect(img, 8, 32, 28, 2, wood_hi)
+	rect(img, 8, 36, 28, 2, wood_lo)
+	# a loose thread end trailing from the wool
+	line(img, 31, 28, 35, 31, Color("ff8fcc"), 1)
+	line(img, 35, 31, 34, 35, Color("ff8fcc"), 1)
+	face(img, 22, 20, "wink")
+	for px0 in [4, 39]:                                          # a pair of scissors in each hand
 		line(img, px0, 27, px0 - 3, 19, Color("c8c8d8"), 1)
 		line(img, px0, 27, px0 + 3, 19, Color("a8a8bc"), 1)
 		for rx in [px0 - 2, px0 + 2]:
