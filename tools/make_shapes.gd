@@ -254,17 +254,20 @@ func constable() -> void:
 	rect(img, 14, 15, 16, 1, Color("0e1428"))
 	rect(img, 20, 8, 4, 4, Color("ffd23a"))
 	px(img, 21, 9, Color("fff3a0"))
-	# arms are drawn over the star so they show: left arm hangs, right arm holds up a police baton
-	limb(img, 14, 33, 13, 39)                       # legs come out of the star's lower points
-	limb(img, 30, 33, 31, 39)
-	limb(img, 5, 15, 1, 24)                         # left arm hangs from the left point
-	line(img, 37, 16, 41, 23, INK, 2)                # right arm holds the baton (kept still so the grip never drifts)
-	rect(img, 40, 22, 3, 3, INK)
-	rect(img, 40, 10, 4, 15, Color("0c0f1c"))        # the baton: dark club, outlined
-	rect(img, 41, 11, 2, 13, Color("2a3566"))
-	rect(img, 41, 15, 2, 2, Color("e8ecff"))         # reflective band
-	rect(img, 41, 20, 2, 2, Color("e8ecff"))
-	rect(img, 39, 24, 5, 2, Color("c9ccd8"))         # grip ring
+	# legs come out of the star's lower points, arms from its side points; all drawn over the star
+	limb(img, 12, 32, 10, 39)
+	limb(img, 32, 32, 34, 39)
+	limb(img, 6, 14, 1, 25)                         # left arm hangs with a round hand
+	# right arm reaches out and grips a bright police baton (the arm stays still so the grip never drifts)
+	line(img, 37, 15, 39, 20, INK, 2)
+	rect(img, 37, 4, 5, 20, Color("0c0f1c"))        # the baton: outlined, light enough to read at night
+	rect(img, 38, 5, 3, 18, Color("8fa2ff"))
+	rect(img, 38, 5, 1, 18, Color("d6deff"))
+	rect(img, 38, 8, 3, 2, Color("ffffff"))         # reflective bands
+	rect(img, 38, 13, 3, 2, Color("ffffff"))
+	rect(img, 36, 18, 7, 3, Color("0c0f1c"))        # the hand gripping it
+	rect(img, 37, 19, 5, 1, Color("c9ccd8"))
+	ell(img, 39.0, 20.0, 2.6, 2.6, Color("ffd9b0"))
 	save(img, "constable")
 
 
