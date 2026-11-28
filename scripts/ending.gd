@@ -52,6 +52,8 @@ func _process(delta: float) -> void:
 	var full: String = lines[line_i]
 	if not done:
 		shown = minf(float(full.length()), shown + delta * 34.0)
+		if int(shown) < full.length():
+			Sfx.typing()
 	var ok := Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)
 	var up := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
 	var down := Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)

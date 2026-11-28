@@ -37,8 +37,13 @@ func _init() -> void:
 	rng.seed = 1234
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 
-	# Bright grass, three variants (one with flowers).
-	for v in 3:
+	# Bright grass: two plain variants, then three flower variants (pink, yellow, white and violet).
+	var flower_sets := {
+		2: [Color("ff8fa3"), Color("ff6b8a")],
+		3: [Color("ffe066"), Color("ffc94a")],
+		4: [Color("ffffff"), Color("c9a6ff")],
+	}
+	for v in 5:
 		var g := base(Color("5cb85c"))
 		speckle(g, Color("6fcf6a"), 26)
 		speckle(g, Color("4aa04e"), 18)
@@ -47,13 +52,16 @@ func _init() -> void:
 			var y := rng.randi() % 14
 			px(g, x, y + 1, Color("3e8e45"))
 			px(g, x, y, Color("86e07c"))
-		if v == 2:
-			for f in [Vector2i(4, 5), Vector2i(11, 10)]:
-				px(g, f.x, f.y, Color("fff4c2"))
-				px(g, f.x - 1, f.y, Color("ff8fa3"))
-				px(g, f.x + 1, f.y, Color("ff8fa3"))
-				px(g, f.x, f.y - 1, Color("ff8fa3"))
-				px(g, f.x, f.y + 1, Color("ff8fa3"))
+		if v >= 2:
+			var cols: Array = flower_sets[v]
+			for f in [Vector2i(3 + rng.randi() % 3, 3 + rng.randi() % 3), Vector2i(10 + rng.randi() % 3, 4 + rng.randi() % 3), Vector2i(5 + rng.randi() % 3, 10 + rng.randi() % 3), Vector2i(12 + rng.randi() % 2, 11 + rng.randi() % 3)]:
+				var petal: Color = cols[rng.randi() % cols.size()]
+				px(g, f.x, f.y, Color("fff4c2"))                  # centre
+				px(g, f.x - 1, f.y, petal)
+				px(g, f.x + 1, f.y, petal)
+				px(g, f.x, f.y - 1, petal)
+				px(g, f.x, f.y + 1, petal)
+				px(g, f.x, f.y + 2, Color("3e8e45"))              # a tiny stem
 		save(g, "grass_%d" % v)
 
 	# Dirt path.

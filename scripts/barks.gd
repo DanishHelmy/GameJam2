@@ -104,6 +104,56 @@ static func victory_for(npc: String) -> String:
 	return VICTORY.get(npc, "...All right. You win.")
 
 
+# What each person says to you the moment you walk up, before you choose to question them.
+# Three moods as the night gets darker (smiling, wary, hostile), three lines each; one is picked at random.
+const GREETINGS := {
+	"Madame Clothilde": [
+		["Darling! Fresh off the street. Let me look at your hem.", "Oh, a new face. I do so love taking measurements.", "Come in, come in. I never turn away a customer."],
+		["You keep coming back. I'm starting to think you like my needle.", "Don't touch the thread, darling. It bites.", "Everyone leaves my shop a perfect fit. Everyone."],
+		["Still on your feet? Pity. I had your size ready.", "Closer, darling. I only want to take your measurements.", "The fitting room is waiting for you."]],
+	"Cinder": [
+		["Evening, friend. Mind the sparks.", "Come to watch the forge? Nobody else bothers.", "Iron's hot, welcome's warmer. Stand where it's safe."],
+		["You ask a lot of a man with a hammer in his hand.", "Forge is louder at night. Funny, that.", "I just make hinges. Keep saying it, and it stays true."],
+		["Step back. The iron's hot and so am I.", "Every hammer-blow sounds like a question tonight.", "Don't make me pick this up."]],
+	"Fifi": [
+		["Fifi: Ooh, a visitor! Gigi, look who it is!", "Fifi: You have the BEST coat. Doesn't he, Gigi?", "Fifi: Gossip? We have SO much gossip!"],
+		["Fifi: Gigi, don't say anything. Not one word.", "Fifi: We were just talking about you. All good things!", "Fifi: Oh. It's you again. How... lovely."],
+		["Fifi: Gigi, he's HERE. Be quiet!", "Fifi: Go away, go away, go away!", "Fifi: We know something. We're NOT telling."]],
+	"Mayor Sterling": [
+		["Welcome to Stillwater, the safest town in the county!", "A visitor! Do you have a moment to hear about our new fountain?", "Smile! You're in the best town there is."],
+		["Ah. The investigator. I was told you'd call.", "Everything is perfectly fine. Why is everyone asking?", "Please keep your voice down. People are sleeping."],
+		["You again. Tell me what it'll take to make you leave.", "My patience is a municipal resource, and it's run out.", "This is a restricted area. Which is to say, all of it."]],
+	"Baker Barnaby": [
+		["Fresh from the oven! Take a roll, dear. Take two.", "Smell that? Warm bread, ready any time!", "Don't be shy. Everyone in town loves my bread."],
+		["The dough's been odd lately. Rising on its own.", "Eat, dear. You look tired. Everyone gets tired.", "The doctor's flour is so very good, you see."],
+		["You're not eating. Why aren't you eating?", "The bread knows you're here.", "Don't make me roll you out."]],
+	"Dr. Aris": [
+		["Good evening! You look a little pale. Tonic?", "A visitor! Do sit. You must be exhausted.", "My door is always open. Come in, relax."],
+		["Heart rate: elevated. Do try to breathe slowly.", "I do worry about you, wandering town at night.", "Would you like something to help you sleep?"],
+		["Sleep is the kindest gift I can give you.", "I did wish you'd stayed home. For your own good.", "This will only take a moment. Roll up your sleeve."]],
+	"Constable O'Malley": [
+		["Evening. Everything's in order. Probably.", "Hmm? Oh, a citizen. Fill out a form first.", "Official business only. What's yours, exactly?"],
+		["Don't write anything down. That's... not allowed.", "I haven't seen you. I haven't seen anything.", "Procedure forbids me from answering that. And this."],
+		["Hands where I can see them. Politely.", "I'm supposed to arrest you. Haven't decided for what.", "Be quick. I'm only on shift until the hum starts."]],
+	"Fisherman": [
+		["Evening. Nothing biting. Never is, now.", "Sit a spell. The water's calm. Too calm.", "Not many folk walk down to the pier these days."],
+		["Heard you asking about. Don't say it too loud.", "The water's watching tonight. I can feel it.", "Whatever you came for, it's not at the bottom."],
+		["Go home, friend. While the pier still lets you.", "They already know you're here.", "I'd say good luck. I don't think luck's enough."]],
+}
+const GREETING_DEFAULT := [["Oh. Hello.", "Can I help you?", "Evening."], ["You again.", "Please don't.", "I'm busy."], ["Leave.", "Go away.", "Not now."]]
+
+
+## A line the person says to you as you walk up. `story` is Game.story_amount() (0 early night, 1 deep night);
+## `last` is the line they said last time, which is not repeated.
+static func greeting_for(npc: String, story: float, last: String, rng: RandomNumberGenerator) -> String:
+	var tiers: Array = GREETINGS.get(npc, GREETING_DEFAULT)
+	var tier := 0 if story < 0.4 else (1 if story < 0.7 else 2)
+	var pool: Array = (tiers[tier] as Array).duplicate()
+	if pool.size() > 1:
+		pool.erase(last)
+	return pool[rng.randi() % pool.size()]
+
+
 static func lines_for(npc: String, day: int) -> Array:
 	var tiers: Array = LINES.get(npc, DEFAULT)
 	return tiers[clampi(day, 1, 3) - 1]

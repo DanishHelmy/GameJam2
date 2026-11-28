@@ -100,20 +100,34 @@ func house(name: String, wall: Color, roof: Color, trim: Color, door: Color, til
 	save(img, name)
 
 
+## A bushy tree: a wide, lumpy canopy built from many overlapping leaf clumps (dark underneath, light on top), on a short trunk.
 func tree() -> void:
 	for v in 2:
-		var img := newimg(34, 46)
-		rect(img, 15, 30, 5, 14, Color("7b4f2a"))
-		rect(img, 15, 30, 2, 14, Color("94643a"))
-		var greens := [Color("2f8f46"), Color("3fae56"), Color("56c96a")]
-		disc(img, 17, 22, 13, greens[0])
-		disc(img, 14, 17, 10, greens[1])
-		disc(img, 12, 13, 5, greens[2])
-		disc(img, 22, 22, 6, greens[1])
-		if v == 1:
-			for a in [Vector2i(10, 20), Vector2i(21, 14), Vector2i(24, 25)]:
-				px(img, a.x, a.y, Color("ff5d6c"))
-				px(img, a.x + 1, a.y, Color("ff5d6c"))
+		var img := newimg(44, 50)
+		rect(img, 19, 34, 6, 15, Color("7b4f2a"))                 # trunk
+		rect(img, 19, 34, 2, 15, Color("94643a"))
+		rect(img, 16, 46, 12, 3, Color("7b4f2a"))                 # trunk flare
+		var dark := Color("1f7a3a")
+		var mid := Color("2f8f46")
+		var light := Color("3fae56")
+		var bright := Color("5fd070")
+		var clumps := [Vector2i(22, 26), Vector2i(12, 28), Vector2i(32, 28), Vector2i(16, 20), Vector2i(28, 20), Vector2i(22, 14), Vector2i(9, 22), Vector2i(35, 22), Vector2i(22, 22)]
+		var radii := [11, 8, 8, 9, 9, 9, 6, 6, 9]
+		for i in clumps.size():                                    # shadowed base layer
+			disc(img, clumps[i].x, clumps[i].y + 2, radii[i], dark)
+		for i in clumps.size():                                    # main body
+			disc(img, clumps[i].x, clumps[i].y, radii[i], mid)
+		for i in clumps.size():                                    # sunlit tops, offset up and left
+			if i != 8:
+				disc(img, clumps[i].x - 2, clumps[i].y - 3, maxi(radii[i] - 4, 3), light)
+		for h in [Vector2i(17, 15), Vector2i(26, 12), Vector2i(12, 22), Vector2i(31, 20)]:
+			disc(img, h.x, h.y, 2, bright)
+		for l in [Vector2i(14, 30), Vector2i(24, 31), Vector2i(31, 31), Vector2i(20, 24), Vector2i(27, 25)]:
+			rect(img, l.x, l.y, 4, 1, dark)                          # leaf-cluster shadow lines
+		if v == 1:                                                  # the blossom variant
+			for a in [Vector2i(12, 20), Vector2i(26, 13), Vector2i(31, 25), Vector2i(19, 28), Vector2i(22, 19), Vector2i(8, 26)]:
+				rect(img, a.x, a.y, 2, 2, Color("ff5d6c"))
+				px(img, a.x, a.y, Color("ffc0c8"))
 		save(img, "tree_%d" % v)
 	var dead := newimg(34, 46)
 	rect(dead, 15, 14, 4, 30, Color("5a4a5e"))
@@ -123,19 +137,40 @@ func tree() -> void:
 	save(dead, "tree_dead")
 
 
+func ellipse(img: Image, cx: int, cy: int, rx: int, ry: int, c: Color) -> void:
+	for y in range(cy - ry, cy + ry + 1):
+		for x in range(cx - rx, cx + rx + 1):
+			var dx := float(x - cx) / float(rx)
+			var dy := float(y - cy) / float(ry)
+			if dx * dx + dy * dy <= 1.0:
+				px(img, x, y, c)
+
+
+## Round three-tier fountain, seen from a slight angle: wide stone basin, a pedestal, a small upper bowl and a jet of water.
 func fountain() -> void:
-	var img := newimg(64, 56)
-	disc(img, 32, 36, 26, Color("a6adbf"))
-	disc(img, 32, 36, 22, Color("7c8398"))
-	disc(img, 32, 34, 19, Color("4aa8f0"))
-	disc(img, 30, 32, 9, Color("8fd0ff"))
-	rect(img, 29, 12, 6, 22, Color("a6adbf"))
-	rect(img, 29, 12, 2, 22, Color("cdd3e2"))
-	disc(img, 32, 10, 5, Color("cdd3e2"))
-	for s in [Vector2i(24, 8), Vector2i(40, 8), Vector2i(20, 14), Vector2i(44, 14)]:
-		px(img, s.x, s.y, Color("d8f0ff"))
-		px(img, s.x, s.y + 1, Color("8fd0ff"))
-	save(img, "fountain")
+	var img := newimg(32, 40)
+	var stone := Color("b4bccb")
+	var stone_dark := Color("7c8398")
+	var water := Color("4aa8f0")
+	var foam := Color("bfe6ff")
+	ellipse(img, 16, 30, 16, 9, stone_dark)           # front wall of the basin
+	ellipse(img, 16, 27, 16, 9, stone)                # rim
+	ellipse(img, 16, 27, 13, 7, stone_dark)           # inner lip
+	ellipse(img, 16, 28, 12, 6, water)                # water
+	ellipse(img, 12, 29, 4, 2, Color("8fd0ff"))       # ripples
+	ellipse(img, 21, 27, 3, 1, Color("8fd0ff"))
+	rect(img, 14, 14, 4, 13, stone)                   # pedestal
+	rect(img, 14, 14, 1, 13, Color("e2e7f0"))
+	rect(img, 17, 14, 1, 13, stone_dark)
+	ellipse(img, 16, 16, 8, 4, stone_dark)            # upper bowl: wall, rim, water
+	ellipse(img, 16, 15, 8, 4, stone)
+	ellipse(img, 16, 15, 6, 3, water)
+	rect(img, 15, 5, 2, 10, foam)                     # the jet
+	ellipse(img, 16, 4, 2, 2, foam)
+	for d in [Vector2i(12, 6), Vector2i(20, 6), Vector2i(10, 10), Vector2i(22, 10), Vector2i(13, 3), Vector2i(19, 3)]:
+		px(img, d.x, d.y, foam)                       # spray
+		px(img, d.x, d.y + 1, Color("8fd0ff"))
+	save(img, "fountain_round")
 
 
 func clocktower() -> void:
@@ -178,13 +213,24 @@ func props() -> void:
 			rect(g, 4, 11 + v, 6, 1, Color("8f8aa0"))
 		save(g, "grave_%d" % v)
 	# Street lamp.
-	var l := newimg(12, 40)
-	rect(l, 5, 12, 2, 26, Color("4a4a5e"))
-	rect(l, 3, 36, 6, 3, Color("4a4a5e"))
-	rect(l, 2, 3, 8, 9, Color("4a4a5e"))
-	rect(l, 3, 4, 6, 7, Color("ffd97a"))
-	rect(l, 4, 5, 3, 3, Color("fff6d0"))
-	rect(l, 3, 1, 6, 2, Color("4a4a5e"))
+	# Old-fashioned gas lamp: green cast-iron post on a stepped base, glass lantern with a pointed cap and finial.
+	var iron := Color("2f5a4c")
+	var iron_hi := Color("4a8a72")
+	var l := newimg(16, 46)
+	rect(l, 4, 42, 8, 3, iron)                        # stepped base
+	rect(l, 5, 39, 6, 3, iron_hi)
+	rect(l, 7, 14, 2, 25, iron)                       # post
+	rect(l, 7, 14, 1, 25, iron_hi)
+	rect(l, 6, 30, 4, 2, iron_hi)                     # collar rings on the post
+	rect(l, 6, 20, 4, 2, iron_hi)
+	rect(l, 4, 12, 8, 2, iron)                        # lantern floor
+	rect(l, 4, 3, 1, 9, iron)                         # lantern frame, left
+	rect(l, 11, 3, 1, 9, iron)                        # lantern frame, right
+	rect(l, 5, 3, 6, 9, Color("ffd97a"))              # glass
+	rect(l, 6, 5, 4, 4, Color("fff6d0"))              # bright flame
+	rect(l, 3, 2, 10, 1, iron)                        # cap brim
+	rect(l, 5, 1, 6, 1, iron)
+	rect(l, 7, 0, 2, 1, iron_hi)                      # finial
 	save(l, "lamp")
 	# Bush, crate, barrel, fence post, bench.
 	var b := newimg(22, 16)
@@ -211,17 +257,6 @@ func props() -> void:
 	rect(bench, 2, 10, 3, 4, Color("7d5129"))
 	rect(bench, 21, 10, 3, 4, Color("7d5129"))
 	save(bench, "bench")
-	# Stall with striped awning (market).
-	var s := newimg(40, 36)
-	for x in 40:
-		rect(s, x, 2, 1, 10, Color("ff6b6b") if (x / 5) % 2 == 0 else Color("fff4e0"))
-	rect(s, 1, 12, 38, 2, Color("b94a4a"))
-	rect(s, 3, 14, 3, 20, Color("7d5129"))
-	rect(s, 34, 14, 3, 20, Color("7d5129"))
-	rect(s, 3, 24, 34, 4, Color("c48b52"))
-	for fx in range(6, 34, 6):
-		disc(s, fx, 22, 2, Color("ff8a3d") if fx % 12 == 0 else Color("7be06a"))
-	save(s, "stall")
 	# Boat at the pier.
 	var bt := newimg(40, 18)
 	rect(bt, 2, 8, 36, 8, Color("a8643a"))
@@ -232,17 +267,27 @@ func props() -> void:
 	save(bt, "boat")
 
 
+## A filled rectangle with rounded corners (radius r pixels).
+func rrect(img: Image, x: int, y: int, w: int, h: int, r: int, c: Color) -> void:
+	for yy in range(y, y + h):
+		for xx in range(x, x + w):
+			var cx := clampi(xx, x + r, x + w - 1 - r)
+			var cy := clampi(yy, y + r, y + h - 1 - r)
+			if (xx - cx) * (xx - cx) + (yy - cy) * (yy - cy) <= r * r + r:
+				px(img, xx, yy, c)
+
+
 func dumpster() -> void:
 	var img := newimg(40, 28)
-	rect(img, 2, 8, 36, 18, Color("3f7a52"))                     # green body
-	rect(img, 2, 8, 36, 2, Color("5aa070"))
-	for xx in range(6, 36, 7):
-		rect(img, xx, 11, 1, 14, Color("2f5e3f"))                # ribs
-	rect(img, 0, 5, 40, 4, Color("2f5e3f"))                      # lid, propped open
-	rect(img, 0, 5, 40, 1, Color("4d8a62"))
-	rect(img, 3, 25, 4, 3, Color("2a2a38"))                      # wheels
-	rect(img, 33, 25, 4, 3, Color("2a2a38"))
-	rect(img, 14, 14, 12, 7, Color("e8e0c0"))                    # a scrap of paper
+	rrect(img, 2, 8, 36, 18, 4, Color("3f7a52"))                 # green body, rounded corners
+	rrect(img, 3, 9, 34, 3, 1, Color("5aa070"))                  # lit top edge
+	for xx in range(7, 35, 7):
+		rect(img, xx, 12, 1, 12, Color("2f5e3f"))                # ribs
+	rrect(img, 0, 4, 40, 5, 2, Color("2f5e3f"))                  # lid, propped open, rounded ends
+	rrect(img, 1, 4, 38, 2, 1, Color("4d8a62"))
+	disc(img, 6, 26, 2, Color("2a2a38"))                         # round wheels
+	disc(img, 34, 26, 2, Color("2a2a38"))
+	rrect(img, 14, 14, 12, 7, 2, Color("e8e0c0"))                # a scrap of paper
 	px(img, 18, 13, Color("c04040"))
 	px(img, 28, 12, Color("c0b050"))
 	save(img, "dumpster")

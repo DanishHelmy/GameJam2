@@ -1,6 +1,6 @@
 extends SceneTree
 func _init() -> void:
-	var names := ["house_a","house_b","house_c","house_d","house_e","tree_0","tree_1","tree_dead","fountain","clocktower","grave_0","grave_1","lamp","bush","crate","barrel","bench","stall","boat"]
+	var names := ["house_a","house_b","house_c","house_d","house_e","tree_0","tree_1","tree_dead","clocktower","grave_0","grave_1","lamp","bush","crate","barrel","bench","boat"]
 	var tiles := ["grass_0","grass_1","grass_2","path_0","path_1","cobble","grave_ground","water_0","sand","planks"]
 	var sheet := Image.create(520, 210, false, Image.FORMAT_RGBA8)
 	sheet.fill(Color("5cb85c"))

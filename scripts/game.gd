@@ -3,8 +3,8 @@ extends Node
 ## One long day that fades into night. Beat every townsperson's interrogation,
 ## then they all gather at the clocktower for the final boss.
 
-const START_CELL := Vector2i(29, 35)        # on the pier, at the foot of the south road
-const PET_CELL := Vector2i(21, 34)    # on the ground in FRONT of the dumpster (the dumpster is at 21, 33)
+const START_CELL := Vector2i(29, 36)        # on the pier, where the boat drops you
+const PET_CELL := Vector2i(20, 32)    # on the ground in FRONT of the dumpster (the dumpster is at 20, 31)
 const DAY_LENGTH := 480.0          # seconds of exploring for the sky to go from noon to full night
 const DOG_HELPS := 2                  # in the boss fight the dog frees at most this many sleepers, then runs off
 const FINAL_BOSS_CELL := Vector2i(38, 15)    # in front of the clocktower
@@ -26,7 +26,7 @@ const NPCS := {
 		"lie": true, "lines": ["My records say there were no disappearances. I wrote that myself. I'm sorry. I was told to."]},
 	"Baker Barnaby": {"who": "bear baker", "color": Color(0.6, 0.4, 0.25), "cell": Vector2i(17, 33),
 		"lie": true, "lines": ["The doctor pays me double to mix lullaby-moss into every loaf. I thought it was flavouring. ...I thought."]},
-	"Fisherman": {"who": "frog fisherman", "color": Color(0.3, 0.7, 0.4), "cell": Vector2i(31, 41),
+	"Fisherman": {"who": "frog fisherman", "color": Color(0.3, 0.7, 0.4), "cell": Vector2i(30, 38),
 		"lie": true, "lines": ["I rowed them to the pier at night. Sleeping. Forty of them. Your brother was the last."]},
 }
 ## What the player sees. IDs (the keys of NPCS) are internal and never change.
@@ -161,6 +161,8 @@ func _ready() -> void:
 	get_tree().root.theme = theme
 
 
+var met := {}                    # npc id -> true once their introduction scene has played this run
+var met_fisherman := false      # the opening conversation with Gilly on the pier has played
 var player_cell := START_CELL
 var player_facing := Vector2i.DOWN
 var elapsed := 0.0                  # seconds into the day; drives the sky
@@ -221,5 +223,7 @@ func reset_run() -> void:
 	has_dog_treat = false
 	treat_asked = false
 	pet_found = false           # a new run starts with the dog back at the dumpster
+	met_fisherman = false
+	met.clear()
 	player_cell = START_CELL
 	player_facing = Vector2i.DOWN

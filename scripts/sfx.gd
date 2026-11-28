@@ -2,12 +2,15 @@ extends Node
 ## Audio manager (autoload "Sfx"). Music loops and survives scene changes; sound effects overlap.
 ## Every play call silently does nothing if a file is missing, so the game never breaks over audio.
 ##   Sfx.music("menu")  Sfx.music("town")  Sfx.music("final")  Sfx.music(Sfx.fighter_theme(name))  Sfx.stop_music()
+##   Sfx.typing()   (call every frame while text is typing out)
+##   Sfx.ambience("crickets")  Sfx.stop_ambience()
 ##   Sfx.play("select")     Sfx.play("hit")         Sfx.play("shoot")     Sfx.play("lose")     Sfx.play("die")
 
 const FILES := {
 	"menu": "res://audio/Menu Screen Music.mp3",
 	"baker": "res://audio/Baker.mp3",
-	"town": "res://audio/Town ambience sound.mp3",
+	"town": "res://audio/Town song.mp3",
+	"crickets": "res://audio/cricket sound.mp3",
 	"final": "res://audio/Final Fight.mp3",
 	"tailor": "res://audio/Tailor.mp3",
 	"doctor": "res://audio/Doctor.mp3",
@@ -18,7 +21,7 @@ const FILES := {
 	"twins": "res://audio/Twins.mp3",
 	"collect": "res://audio/Truth node collect.mp3",
 	"step_grass": "res://audio/walk on grass.mp3",
-	"walk_stone": "res://audio/Walking on stone path.mp3",
+	"walk_stone": "res://audio/stepping on stone path.mp3",
 	"select": "res://audio/select between question or walk away.mp3",
 	"hit": "res://audio/Hit.mp3",
 	"shoot": "res://audio/Projectile spawning (pcm16).wav",
@@ -29,11 +32,15 @@ const FILES := {
 	"questioned": "res://audio/Succesfull questioning..mp3",
 	"encounter": "res://audio/Encounter enemy.mp3",
 	"bark": "res://audio/bark.mp3",
+	"dialog": "res://audio/Dialog text.mp3",
 }
-const VOLUME_DB := {"menu": -6.0, "town": -9.0, "final": -7.0, "tailor": -8.0, "doctor": -8.0, "constable": -8.0, "fisherman": -8.0, "mayor": -8.0, "blacksmith": -8.0, "twins": -8.0, "collect": -2.0, "step_grass": -9.0, "walk_stone": -9.0, "baker": -8.0, "select": -4.0, "hit": -2.0, "shoot": -10.0, "lose": -2.0, "die": -2.0, "win": -2.0, "fail": -2.0, "questioned": -2.0, "encounter": -4.0, "bark": -3.0}
+const VOLUME_DB := {"menu": -6.0, "town": -9.0, "crickets": -16.0, "final": -7.0, "tailor": -8.0, "doctor": -8.0, "constable": -8.0, "fisherman": -8.0, "mayor": -8.0, "blacksmith": -8.0, "twins": -8.0, "collect": -2.0, "step_grass": -9.0, "walk_stone": -9.0, "baker": -8.0, "select": -4.0, "hit": -2.0, "shoot": -10.0, "lose": -2.0, "die": -2.0, "win": -2.0, "fail": -2.0, "questioned": -2.0, "encounter": -4.0, "bark": -3.0, "dialog": -9.0}
 const POOL := 8                      # how many effects can overlap
 
 var _music := AudioStreamPlayer.new()
+var _typing := AudioStreamPlayer.new()             # the speaking blips, looped while dialogue text is being typed
+var _typing_idle := 1.0
+var _ambience := AudioStreamPlayer.new()          # a quiet looping background layer (night crickets) under the music
 var _pool: Array = []
 var _cache := {}
 var _music_key := ""
@@ -46,6 +53,8 @@ var _stone_on := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_music)
+	add_child(_ambience)
+	add_child(_typing)
 	add_child(_step_player)
 	for i in POOL:
 		var p := AudioStreamPlayer.new()
@@ -121,6 +130,47 @@ func stop_walking() -> void:
 		_step_player.stop()
 		_stone_on = false
 	_step_timer = 0.0
+
+
+## A quiet looping background layer under the music (e.g. Sfx.ambience("crickets") in town). Calling it again keeps it playing.
+func ambience(key: String) -> void:
+	var s := _stream(key)
+	if s == null:
+		return
+	if _ambience.stream == s and _ambience.playing:
+		return
+	if s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = true
+	_ambience.stream = s
+	_ambience.volume_db = VOLUME_DB.get(key, -16.0)
+	_ambience.play()
+
+
+func stop_ambience() -> void:
+	_ambience.stop()
+
+
+## Call every frame while dialogue text is being typed. The sound loops while you keep calling it and stops
+## by itself a moment after you stop (line finished, skipped, or the scene changed), so it can never get stuck on.
+func typing() -> void:
+	_typing_idle = 0.0
+	if _typing.playing:
+		return
+	var s := _stream("dialog")
+	if s == null:
+		return
+	if s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = true
+	_typing.stream = s
+	_typing.volume_db = VOLUME_DB.get("dialog", -9.0)
+	_typing.play(randf() * maxf(s.get_length() - 1.0, 0.0))        # start somewhere different each time
+
+
+func _process(delta: float) -> void:
+	if _typing.playing:
+		_typing_idle += delta
+		if _typing_idle > 0.12:
+			_typing.stop()
 
 
 func stop_music() -> void:

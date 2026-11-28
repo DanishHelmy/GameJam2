@@ -7,6 +7,8 @@ extends Node2D
 
 const S := 3                 # art is 16px, drawn at 3x
 const TILE := 48
+const PLAZA_CENTRE := Vector2(30, 19)    # the plaza is a true circle, in tile units, around the fountain
+const PLAZA_RADIUS := 4.0
 const W := 60
 const H := 44
 const MOVE_SPEED := 230.0    # px/sec at full speed (a bit under 5 tiles per second)
@@ -29,7 +31,7 @@ const HOUSES := [
 	["bld_twins", 38, 31, 5, 2],                     # the poodle twins' house, south-east
 	["house_e", 42, 16, 4, 2],                       # the blacksmith, at the end of the east path beside the clocktower
 	# the little houses scattered around (as in the picture)
-	["house_d", 11, 8, 3, 2], ["house_b", 9, 14, 3, 2], ["house_b", 11, 27, 3, 2],
+	["house_b", 9, 14, 3, 2], ["house_b", 11, 27, 3, 2],
 	["house_d", 43, 25, 3, 2],
 ]
 
@@ -48,9 +50,15 @@ const LANDMARKS := [
 ]
 const DOG_NEAR := 170.0                 # how close you must be for the dog to bark and its prompt to show
 const BIG_SCALE := {"bld_mayor": 6.0}      # buildings drawn bigger than the usual 3x
-const LAMPS := [Vector2i(28, 34), Vector2i(31, 34), Vector2i(27, 24), Vector2i(32, 24), Vector2i(27, 14), Vector2i(32, 14), Vector2i(34, 9), Vector2i(26, 9)]
+const LAMPS := [Vector2i(28, 34), Vector2i(31, 34), Vector2i(26, 25), Vector2i(32, 24), Vector2i(27, 14), Vector2i(32, 14), Vector2i(34, 9), Vector2i(26, 9)]
 var ground: Array = []      # ground char per cell
 var obj: Array = []         # "" or H D T G K F S X (blocked)
+var road_lines: Array = []   # road centre-lines in tile units (PackedVector2Array), recorded while the map is built
+var road_shapes: Array = []  # smooth road/plaza polygons in pixels: {"poly", "rect"}
+var road_cache := {}         # Vector2i tile -> Array of polygons (road shape clipped to that tile)
+var greeting_cache := {}     # npc -> the greeting shown for the current approach
+var last_greeting := {}      # npc -> the greeting used last time (never repeated back to back)
+var greet_rng := RandomNumberGenerator.new()
 var things: Array = []      # {"tex", "pos", "size", "y"} y-sorted sprites
 var tex := {}
 var cell: Vector2i
@@ -80,8 +88,27 @@ var menu_idx := 0
 var menu_npc := ""
 var menu_labels: Array = []
 var menu_keys_down := {}
+var type_pos := 0.0          # characters of the dialogue box revealed so far (typewriter)
+const TYPE_CPS := 40.0       # typewriter speed, characters per second
+var talk: TalkBox      # the visual-novel conversation screen (scripts/talkbox.gd)
 const DogSprite := preload("res://scripts/dog_sprite.gd")
 const Barks := preload("res://scripts/barks.gd")
+const TalkBox := preload("res://scripts/talkbox.gd")
+const Convos := preload("res://scripts/convos.gd")
+## The opening conversation with Gilly on the pier (first person you talk to). who: "you" / "npc".
+const FISHERMAN_INTRO := [
+	{"who": "npc", "mood": "worried", "text": "Well, I'll be. A visitor. Nobody ties up at Stillwater after dark.", "action": "[lowers his rod]"},
+	{"who": "you", "mood": "", "text": "I'm looking for my brother. He vanished from this town four years ago."},
+	{"who": "npc", "mood": "worried", "text": "A brother, eh? ...Lots of folk went quiet round here. Me, I just fish.", "action": "[rubs his neck]"},
+	{"who": "you", "mood": "worried", "text": "Somebody in Stillwater knows where he went. Somebody saw something."},
+	{"who": "npc", "mood": "", "text": "Everybody here knows something, friend. That's the trouble.", "action": "[glances at the glowing windows]"},
+	{"who": "npc", "mood": "worried", "text": "Look at them. Every window lit, every smile stretched wide. Don't trust the smiles."},
+	{"who": "you", "mood": "grin", "text": "Then I'll question them all. One by one, until somebody talks."},
+	{"who": "npc", "mood": "grin", "text": "Heh. Brave or foolish. In this town, that's the same thing.", "action": "[nods]"},
+	{"who": "npc", "mood": "", "text": "Seven more to go after me: the tailor, the blacksmith, the twins, the mayor, the baker, the doctor and the constable."},
+	{"who": "you", "mood": "", "text": "And you? You were here that night."},
+	{"who": "npc", "mood": "worried", "text": "...I'm the nervous one. Ask me first, if you like. I never could keep my mouth shut for long.", "action": "[gulps]"},
+]
 ## Which sprite (assets/art/shape_<name>.png) each fighter uses.
 const SHAPE_OF := {
 	"Madame Clothilde": "tailor", "Cinder": "blacksmith", "Fifi": "fifi", "Mayor Sterling": "mayor",
@@ -154,7 +181,9 @@ func _t(n: String) -> Texture2D:
 
 
 func _ready() -> void:
+	greet_rng.randomize()
 	Sfx.music("town")
+	Sfx.ambience("crickets")               # the night crickets, only while you are in town
 	_build_map()
 	cell = Game.player_cell
 	facing = Game.player_facing
@@ -234,16 +263,19 @@ func _ready() -> void:
 		lab.visible = false
 		box.add_child(lab)
 		menu_labels.append(lab)
+	talk = TalkBox.new()
+	ui.add_child(talk)
 	_refresh_hud()
 	if not Game.result.is_empty():
 		_finish_interrogation()
-	elif Game.elapsed == 0.0 and Game.cracked_count() == 0:
-		_say("Stillwater, after dark. Every window glows, every smile is wide. You came here looking for your brother, who vanished four years ago. Question everyone. Somebody here knows where he is.")
+	elif not Game.met_fisherman and Game.cracked_count() == 0:
+		_start_fisherman_intro()
 
 
 ## Draw a continuous 2-wide road from a to b (horizontal leg then vertical leg). Roads are built from
 ## waypoints so they always join up.
 func _road(a: Vector2i, b: Vector2i) -> void:
+	_record_road(a, b)
 	var x0 := mini(a.x, b.x)
 	var x1 := maxi(a.x, b.x)
 	for x in range(x0, x1 + 2):
@@ -258,6 +290,26 @@ func _road(a: Vector2i, b: Vector2i) -> void:
 				ground[y][b.x + dx] = "p"
 
 
+## Remember the centre-line of a 2-wide road so it can be drawn as a smooth curve (same footprint as the tiles).
+func _record_road(a: Vector2i, b: Vector2i) -> void:
+	var pts: Array = []
+	var cy := float(a.y) + 1.0
+	var cx := float(b.x) + 1.0
+	var go_right := b.x > a.x
+	var go_down := b.y > a.y
+	if b.x != a.x:
+		pts.append(Vector2(float(a.x) if go_right else float(a.x) + 2.0, cy))
+		pts.append(Vector2(cx, cy))
+		if b.y == a.y:
+			pts[1] = Vector2(float(b.x) + 2.0 if go_right else float(b.x), cy)
+	elif b.y != a.y:
+		pts.append(Vector2(cx, float(a.y) if go_down else float(a.y) + 2.0))
+	if b.y != a.y:
+		pts.append(Vector2(cx, float(b.y) + 2.0 if go_down else float(b.y)))
+	if pts.size() >= 2:
+		road_lines.append(PackedVector2Array(pts))
+
+
 ## Lay a 2-wide dirt path from a door straight down to the nearest road row so no house is left stranded.
 func _path_to_road(x: int, y_from: int) -> void:
 	var y := y_from
@@ -266,6 +318,8 @@ func _path_to_road(x: int, y_from: int) -> void:
 		if x + 1 < W and ground[y][x + 1] == "g":
 			ground[y][x + 1] = "p"
 		y += 1
+	if y > y_from:
+		road_lines.append(PackedVector2Array([Vector2(x + 1, y_from), Vector2(x + 1, y + 0.5)]))
 
 
 # ---------------------------------------------------------------- map building
@@ -311,20 +365,29 @@ func _build_map() -> void:
 	_fill(0, 40, W, 4, "w")
 	# The round plaza in the middle, then cobblestone roads out of it. Every road is drawn between waypoints,
 	# so the network is one connected piece, and each ends at a door.
-	_fill(26, 15, 8, 8, "c")
-	_road(Vector2i(29, 9), Vector2i(29, 15))         # north: plaza -> mayor's door
-	_road(Vector2i(29, 23), Vector2i(29, 37))        # south: plaza -> pier
-	_road(Vector2i(18, 16), Vector2i(26, 16))        # west: plaza -> the tailor junction
-	_road(Vector2i(18, 13), Vector2i(18, 16))        # up to the tailor's door
-	_road(Vector2i(11, 18), Vector2i(18, 16))        # branch out to the far-west houses
-	_road(Vector2i(17, 24), Vector2i(26, 21))        # plaza -> the police
-	_road(Vector2i(17, 24), Vector2i(17, 22))
-	_road(Vector2i(17, 25), Vector2i(17, 31))        # police -> down to the baker
-	_road(Vector2i(17, 31), Vector2i(29, 31))        # baker -> the south road
-	_road(Vector2i(34, 17), Vector2i(47, 17))        # east: plaza -> the blacksmith
+	for py in range(15, 23):                         # walkable cells of the plaza: every tile fully inside the circle (the true circle is drawn in _build_plaza)
+		for px in range(26, 34):
+			var inside := true
+			for corner in [Vector2(px, py), Vector2(px + 1, py), Vector2(px, py + 1), Vector2(px + 1, py + 1)]:
+				if corner.distance_to(PLAZA_CENTRE) > PLAZA_RADIUS:
+					inside = false
+			if inside:
+				ground[py][px] = "c"
+	# Roads never run under a building: each one stops at the door-step row (the row just below the door), and every
+	# road that leaves the plaza starts inside the circle, so it joins it with no gap.
+	_road(Vector2i(29, 8), Vector2i(29, 17))         # north: mayor's door -> plaza
+	_road(Vector2i(29, 21), Vector2i(29, 37))        # south: plaza -> pier
+	_road(Vector2i(19, 12), Vector2i(19, 16))        # the tailor's door, down to the west road
+	_road(Vector2i(19, 16), Vector2i(28, 16))        # west: tailor junction -> plaza
+	_road(Vector2i(10, 18), Vector2i(19, 16))        # branch out to the far-west house
+	_road(Vector2i(17, 23), Vector2i(27, 20))        # police door -> along the police's front -> up into the plaza
+	_road(Vector2i(12, 32), Vector2i(29, 32))        # west house -> baker's door -> the south road (the baker is NOT linked to the police)
+	_road(Vector2i(31, 17), Vector2i(47, 17))        # east: plaza -> the blacksmith
 	_road(Vector2i(44, 17), Vector2i(44, 16))        # up to the forge door
 	_road(Vector2i(30, 32), Vector2i(44, 32))        # the lower east road, running in FRONT of the twins' house
-	_fill(29, 36, 2, 7, "k")       # the pier (runs out into the water, so you can stand right beside the fisherman's boat)
+	_road(Vector2i(36, 17), Vector2i(36, 24))        # east road -> down beside the clocktower to the clinic
+	_road(Vector2i(36, 24), Vector2i(39, 24))        # ...then along the clinic's front, ending at its door
+	_fill(29, 36, 2, 7, "k")     # the pier (runs out into the water, so you can stand right beside the fisherman's boat)
 	# Buildings. The base of each is blocked; the door row is left free so you can walk up to the door.
 	for h in HOUSES:
 		var x: int = h[1]
@@ -334,30 +397,29 @@ func _build_map() -> void:
 		_block(x, yb - bh, tw, bh, "H")
 		obj[yb - 1][x + tw / 2] = "D"
 		_thing(h[0], (x + tw / 2.0) * TILE, yb * TILE, BIG_SCALE.get(h[0], S))
-		_path_to_road(x + tw / 2, yb)
+		if h[0] != "bld_clinic":      # the clinic has its own road (below), so its path never runs through the twins' house
+			_path_to_road(x + tw / 2, yb)
+	_build_road_shapes()
 	# Worn dirt patches in front of the shops (the picture has these by the bakery, tailor, forge and twins).
 	for patch in [Rect2i(15, 32, 5, 3), Rect2i(17, 12, 5, 2), Rect2i(42, 16, 5, 2), Rect2i(37, 31, 6, 3)]:
 		for yy in range(patch.position.y, patch.end.y):
 			for xx in range(patch.position.x, patch.end.x):
 				if ground[yy][xx] == "g" and obj[yy][xx] == "":
 					ground[yy][xx] = "d"
-	# The fountain: smaller, and sitting wholly inside the plaza so it never overhangs the floor.
+	# The fountain: a round three-tier fountain in the middle of the plaza (blocks the 2x2 tiles under its basin).
 	_block(29, 18, 2, 2, "F")
-	_thing("fountain_small", 30.0 * TILE, 20.0 * TILE, 3.0)
+	_thing("fountain_round", 30.0 * TILE, 20.0 * TILE)
 	# The clocktower stands alone in the open, east of the mayor, with nothing in front of or behind it.
 	_block(37, 11, 3, 3, "K")
 	_thing("clocktower", 38.5 * TILE, 14.0 * TILE)
-	# Market stalls on the plaza's rim, the fisherman's boat beside the pier.
-	for st in [Vector2i(26, 21), Vector2i(32, 21)]:
-		_block(st.x, st.y, 2, 1, "S")
-		_thing("stall", (st.x + 1) * TILE, (st.y + 1) * TILE)
-	_thing("boat", 32.0 * TILE, 41.0 * TILE)          # the fisherman's boat, tied up beside the pier; he sits in it
+	# The fisherman's boat, tied up beside the pier; he sits in it.
+	_thing("boat", 32.0 * TILE, 41.0 * TILE)          # the fisherman's boat, tied up empty beside the pier
 	# Street lamps along the south road and by the pier, like the picture.
 	for l in LAMPS:
 		_on_cell("lamp", l.x, l.y)
 	for b in [Vector2i(13, 13), Vector2i(24, 12), Vector2i(35, 21), Vector2i(48, 24), Vector2i(23, 28), Vector2i(35, 26), Vector2i(8, 22), Vector2i(26, 34), Vector2i(34, 34)]:
 		_on_cell("bush", b.x, b.y)
-	_on_cell("dumpster", 21, 33)           # the dog rummages here, beside the baker's shop
+	_on_cell("dumpster", 20, 31)           # the dog rummages here, right beside the baker's shop (its east wall)
 	_on_cell("crate", 19, 34)
 	_on_cell("barrel", 20, 35)
 	_on_cell("bench", 33, 13)
@@ -480,10 +542,6 @@ func _npc_at(c: Vector2i) -> String:
 	for n in Game.NPCS:
 		if Game.NPCS[n]["cell"] == c or (n == "Fifi" and c == Game.NPCS[n]["cell"] + Vector2i(1, 0)):
 			return n
-		if n == "Fisherman":           # Gilly is out in the boat: any tile touching it counts
-			var d: Vector2i = c - Game.NPCS[n]["cell"]
-			if absi(d.x) <= 1 and absi(d.y) <= 1:
-				return n
 	return ""
 
 
@@ -564,6 +622,7 @@ func _update_dog_bark(delta: float) -> void:
 
 func _exit_tree() -> void:
 	Sfx.stop_walking()                    # never carry footsteps into a fight
+	Sfx.stop_ambience()                   # the crickets are for the town only; fights and the ending have their own sound
 
 
 func _process(delta: float) -> void:
@@ -572,7 +631,7 @@ func _process(delta: float) -> void:
 	if player_light != null:
 		player_light.position = ppos + Vector2(0, -6)
 		player_light.energy = 0.9 + 0.06 * sin(t * 7.0)      # a faint flicker
-	if not in_dialogue and not menu_open:
+	if not in_dialogue and not menu_open and not talk.active:
 		Game.elapsed += delta
 	if int(t * 4.0) != int((t - delta) * 4.0):
 		_update_sky()
@@ -580,6 +639,10 @@ func _process(delta: float) -> void:
 	var space := Input.is_key_pressed(KEY_SPACE)
 	var space_pressed := space and not space_was_down
 	space_was_down = space
+	if talk.active:
+		Sfx.stop_walking()
+		queue_redraw()
+		return
 
 	if Game.pet_found:
 		var want := ppos - face_vec * 32.0
@@ -588,6 +651,10 @@ func _process(delta: float) -> void:
 
 	if menu_open or in_dialogue:
 		Sfx.stop_walking()
+		if _typing():
+			type_pos += delta * TYPE_CPS
+			text.visible_characters = int(type_pos)
+			Sfx.typing()
 	if menu_open:
 		_menu_input(space_pressed)
 		_bounce_menu()
@@ -595,7 +662,10 @@ func _process(delta: float) -> void:
 		return
 	if in_dialogue:
 		if space_pressed:
-			_end_dialogue()
+			if _typing():
+				_finish_typing()
+			else:
+				_end_dialogue()
 		queue_redraw()
 		return
 
@@ -629,11 +699,12 @@ func _interact(c: Vector2i) -> void:
 			Game.has_dog_treat = false
 			pet_pos = _center(Game.PET_CELL)
 			_refresh_hud()
-			_say("You hold out the biscuit. Rufus freezes, ears up, tail going. It creeps out of the dumpster, takes the treat gently, and leans against your leg. Your brother's old dog, Rufus. He's yours now.\n\n[SIDEKICK: it shields you, and in the final fight it frees up to %d sleepers.]" % Game.DOG_HELPS)
+			_start_rufus_scene(Convos.RUFUS_TREAT)
+		elif not Game.met.has("Rufus"):
+			Game.met["Rufus"] = true
+			_start_rufus_scene(Convos.RUFUS_FIRST)
 		else:
-			_say("WOOF! A scruffy dog is rummaging inside a dumpster. When you step close, it bolts a few paces and growls, tail tucked. It wants food, not a stranger. Maybe somebody in town has a treat.
-
-(The collar tag reads: RUFUS.)")
+			_start_rufus_scene(Convos.RUFUS_AGAIN)
 	elif npc != "":
 		_interrogate(npc)
 	elif _inside(c):
@@ -642,7 +713,6 @@ func _interact(c: Vector2i) -> void:
 			"F": _say("The fountain has stopped. The water is perfectly still, even in the breeze.")
 			"D": _say("The door is shut. Nobody answers, though you could swear the curtain moved.")
 			"G": _say("A weathered headstone. Fresh flowers lie on it. Too fresh.")
-			"S": _say("A market stall under the lamplight. Nobody is minding it.")
 			"H": _say("A cheerful little house. All the curtains are drawn.")
 		if ground[c.y][c.x] == "w":
 			_say("Calm, black water. The pier is the only way out.")
@@ -656,7 +726,56 @@ func _interrogate(npc: String) -> void:
 	if Game.locked_npc == npc and left_over > 1:      # the last person left can always be tried again
 		_say("\"I already told you where to go. Talk to somebody else first, then we'll see.\"", npc)
 		return
+	if not Game.met.has(npc) and not Convos.intro_for(npc).is_empty():
+		_start_intro_scene(npc)           # like Gilly on the pier: a short conversation first, then the menu
+		return
 	_open_menu(npc)
+
+
+## The very first conversation of a run: Gilly, the frog fisherman, waiting on the pier where the boat drops you.
+## When it ends his QUESTION menu opens, so he is also the first person you can question.
+func _start_fisherman_intro() -> void:
+	Game.met_fisherman = true
+	Game.met["Fisherman"] = true
+	vel = Vector2.ZERO
+	talk.finished.connect(_after_fisherman_intro, CONNECT_ONE_SHOT)
+	talk.start(FISHERMAN_INTRO, "fisherman", Game.display_name("Fisherman"), Game.display_title("Fisherman"))
+
+
+## Rufus can't talk: you talk to yourself while he listens on the right (see convos.gd).
+func _start_rufus_scene(lines: Array) -> void:
+	vel = Vector2.ZERO
+	talk.start(lines, "rufus", "Rufus", "The Dog")
+
+
+func _after_fisherman_intro() -> void:
+	_open_menu("Fisherman")
+
+
+## The conversation that plays the first time you walk up to someone, before their QUESTION menu opens.
+func _start_intro_scene(npc: String) -> void:
+	Game.met[npc] = true
+	vel = Vector2.ZERO
+	talk.finished.connect(func(): _open_menu(npc), CONNECT_ONE_SHOT)
+	talk.start(Convos.intro_for(npc), SHAPE_OF.get(npc, ""), Game.display_name(npc), Game.display_title(npc))
+
+
+## The conversation after you win: their reaction, then the clue they let slip. When that was the last person, the
+## bell tolls and everyone heads for the clocktower.
+func _start_outro_scene(npc: String, clue: String) -> void:
+	vel = Vector2.ZERO
+	var lines: Array = Convos.outro_for(npc).duplicate()
+	var last := {"who": "npc", "mood": "worried", "text": clue}
+	if Game.pet_found:
+		last["action"] = "[Rufus's tail droops]"
+	lines.append(last)
+	talk.finished.connect(_after_outro_scene, CONNECT_ONE_SHOT)
+	talk.start(lines, SHAPE_OF.get(npc, ""), Game.display_name(npc), Game.display_title(npc))
+
+
+func _after_outro_scene() -> void:
+	if Game.all_cracked():
+		_say("The bell tolls. Every townsperson walks toward the CLOCKTOWER, humming in unison. Follow them.")
 
 
 func _start_boss() -> void:
@@ -670,6 +789,7 @@ func _open_menu(npc: String) -> void:
 	menu_stage = "main"
 	_set_speaker(npc)
 	menu_npc = npc
+	greeting_cache.erase(npc)                        # a fresh greeting every time you walk up
 	menu_idx = 0
 	menu_pick = 0
 	menu_items = ["QUESTION", "WALK AWAY"]
@@ -683,6 +803,7 @@ func _open_menu(npc: String) -> void:
 	menu_questions.shuffle()      # the position of a question never gives away its difficulty
 	frame.visible = true
 	_refresh_menu()
+	_start_typing()               # the greeting types out as the speaker says it
 
 
 ## Lay the main-menu choices out centred along the bottom of the box. The highlighted one bounces
@@ -718,10 +839,15 @@ func _refresh_menu() -> void:
 	var d: Dictionary = Game.NPCS[menu_npc]
 	text.add_theme_color_override("default_color", Color.WHITE)
 	if menu_stage == "main":
-		var mood := "smiles too widely at you" if Game.story_amount() < 0.4 else ("eyes you warily" if Game.story_amount() < 0.7 else "glares at you")
-		text.text = "[center]* %s %s.[/center]" % [Game.bold_name(menu_npc), mood]
+		if not greeting_cache.has(menu_npc):             # one line per approach; it stays put while the menu is open
+			var line := Barks.greeting_for(menu_npc, Game.story_amount(), str(last_greeting.get(menu_npc, "")), greet_rng)
+			greeting_cache[menu_npc] = line
+			last_greeting[menu_npc] = line
+		text.text = "[center]* %s
+\"%s\"[/center]" % [Game.bold_name(menu_npc), greeting_cache[menu_npc]]
 		_layout_menu_labels()
 	elif menu_stage == "pick":
+		_finish_typing()
 		for lab in menu_labels:
 			lab.visible = false
 		var out := "[center]* What do you ask?"
@@ -730,6 +856,7 @@ func _refresh_menu() -> void:
 			out += "\n%s %d. %s" % [">" if i == menu_pick else " ", i + 1, q[0]]
 		text.text = out + "[/center]"
 	else:   # reveal
+		_finish_typing()
 		var q2: Array = menu_questions[menu_pick]
 		var diff: String = Game.MODES[menu_mode]["label"]
 		text.text = "[center]* You ask: %s\n\nDIFFICULTY:  [b]%s[/b]\n\n[Space][/center]" % [q2[0], diff]
@@ -773,6 +900,9 @@ func _menu_input(space_pressed: bool) -> void:
 		Sfx.play("select")
 		_refresh_menu()
 	if not space_pressed:
+		return
+	if _typing():
+		_finish_typing()              # the first Space shows the whole line; the next one chooses
 		return
 	Sfx.play("select")
 	if menu_stage == "main":
@@ -822,6 +952,10 @@ func _finish_interrogation() -> void:
 		Game.cracked[npc] = true
 		# The fight already said their line and showed the TRUTH EXTRACTED card. Back in town you get what they let slip
 		# (the clue about the tower), and a note when everyone has been questioned.
+		if not Convos.outro_for(npc).is_empty():
+			_start_outro_scene(npc, str(d["lines"][0]))
+			_refresh_hud()
+			return
 		msg = "\"%s\"" % d["lines"][0]
 		if Game.pet_found:
 			msg += "\n\n(Rufus's tail droops. Even they sound sorry.)"
@@ -834,8 +968,23 @@ func _finish_interrogation() -> void:
 	_refresh_hud()
 
 
+## True while the dialogue box is still typing its text out.
+func _typing() -> bool:
+	return frame.visible and text.visible_characters >= 0 and text.visible_characters < text.get_total_character_count()
+
+
+func _start_typing() -> void:
+	type_pos = 0.0
+	text.visible_characters = 0
+
+
+func _finish_typing() -> void:
+	text.visible_characters = -1
+
+
 func _say(msg: String, who: String = "") -> void:
 	text.text = "[center]" + msg + "\n\n[Space][/center]"
+	_start_typing()
 	_set_speaker(who)
 	frame.visible = true
 	in_dialogue = true
@@ -917,17 +1066,128 @@ func _draw_landmarks(c: CanvasItem, view: Rect2) -> void:
 			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -9), tip + Vector2(6, -9), tip + Vector2(0, 2)]), col)
 
 
+## The cobble road texture for a tile (alternates between two variants, the same everywhere).
+func _road_tex(x: int, y: int) -> Texture2D:
+	var h: int = (x * 31 + y * 17 + (x * y) % 7) % 10
+	return _t("road_%d" % (h % 2))
+
+
 func _ground_tex(x: int, y: int) -> Texture2D:
 	var h: int = (x * 31 + y * 17 + (x * y) % 7) % 10
 	match ground[y][x]:
-		"p": return _t("road_%d" % (h % 2))
+		"p", "c": if y >= 38: return _t("sand")      # roads and the plaza are drawn on top as smooth shapes (see _draw_roads)
 		"d": return _t("dirt_%d" % (h % 2))
-		"c": return _t("cobble")
 		"m": return _t("grave_ground")
 		"s": return _t("sand")
 		"k": return _t("planks")
 		"w": return _t("water_%d" % (int(t * 1.5 + x * 0.3 + y * 0.2) % 2))
-	return _t("grass_%d" % (2 if h == 0 else h % 2))
+	# Most grass is plain; about three tiles in ten carry flowers (pink, yellow, or white and violet).
+	var flower := {0: 2, 4: 3, 8: 4}
+	return _t("grass_%d" % (flower[h] if flower.has(h) else h % 2))
+
+
+## Round every corner of a centre-line with a smooth curve (quadratic Bezier, radius r tiles).
+func _round_polyline(pts: PackedVector2Array, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array([pts[0]])
+	for i in range(1, pts.size() - 1):
+		var a := pts[i - 1]
+		var b := pts[i]
+		var c := pts[i + 1]
+		var rr := minf(r, minf(a.distance_to(b), b.distance_to(c)) / 2.0)
+		var p0 := b + (a - b).normalized() * rr
+		var p1 := b + (c - b).normalized() * rr
+		for k in 9:
+			var t := float(k) / 8.0
+			out.append(p0 * (1.0 - t) * (1.0 - t) + b * 2.0 * t * (1.0 - t) + p1 * t * t)
+	out.append(pts[pts.size() - 1])
+	return out
+
+
+func _add_shape(poly: PackedVector2Array) -> void:
+	var r := Rect2(poly[0], Vector2.ZERO)
+	for pt in poly:
+		r = r.expand(pt)
+	road_shapes.append({"poly": poly, "rect": r})
+
+
+## A curved flare where a road meets the circle: it fills the sharp corner between the road's edge and the circle's
+## edge with a smooth curve.
+func _add_fillets(line: PackedVector2Array, end_index: int, prev_index: int) -> void:
+	var c := PLAZA_CENTRE
+	var e := line[end_index]
+	if e.distance_to(c) > PLAZA_RADIUS - 0.3:
+		return
+	var d := (line[prev_index] - e).normalized()          # the way the road leaves the circle
+	var n := Vector2(-d.y, d.x)
+	for side in [-1.0, 1.0]:
+		var base: Vector2 = e + n * side                  # a point on this edge of the road (half width = 1 tile)
+		var rel := base - c
+		var bq := rel.dot(d)
+		var disc := bq * bq - (rel.length_squared() - PLAZA_RADIUS * PLAZA_RADIUS)
+		if disc <= 0.0:
+			continue
+		var corner: Vector2 = base + d * (-bq + sqrt(disc))      # where the road edge leaves the circle
+		var f := 1.5
+		var tang := Vector2(-(corner - c).y, (corner - c).x).normalized()
+		if tang.dot(n * side) < 0.0:
+			tang = -tang
+		var p1: Vector2 = corner + d * f
+		var q := c + (corner + tang * f - c).normalized() * PLAZA_RADIUS
+		var poly := PackedVector2Array([corner * TILE])
+		for k in 13:
+			var t := float(k) / 12.0
+			poly.append((p1 * (1.0 - t) * (1.0 - t) + corner * 2.0 * t * (1.0 - t) + q * t * t) * TILE)
+		_add_shape(poly)
+
+
+## Turn the recorded centre-lines into smooth polygons: rounded bends, plus the round plaza and curved flares.
+func _build_road_shapes() -> void:
+	road_shapes.clear()
+	road_cache.clear()
+	var circle := PackedVector2Array()
+	for i in 128:
+		var a := TAU * float(i) / 128.0
+		circle.append((PLAZA_CENTRE + Vector2(cos(a), sin(a)) * PLAZA_RADIUS) * TILE)
+	_add_shape(circle)
+	for line in road_lines:
+		var smooth := _round_polyline(line, 2.0)
+		var px_line := PackedVector2Array()
+		for pt in smooth:
+			px_line.append(pt * TILE)
+		for poly in Geometry2D.offset_polyline(px_line, float(TILE), Geometry2D.JOIN_ROUND, Geometry2D.END_BUTT):
+			_add_shape(poly)
+		_add_fillets(smooth, 0, 1)
+		_add_fillets(smooth, smooth.size() - 1, smooth.size() - 2)
+
+
+## The road/plaza pieces inside one tile, cached (computed the first time the tile is on screen).
+func _road_pieces(tx: int, ty: int) -> Array:
+	var key := Vector2i(tx, ty)
+	if road_cache.has(key):
+		return road_cache[key]
+	var origin := Vector2(tx, ty) * TILE
+	var trect := Rect2(origin, Vector2(TILE, TILE))
+	var square := PackedVector2Array([origin, origin + Vector2(TILE, 0), origin + Vector2(TILE, TILE), origin + Vector2(0, TILE)])
+	var pieces: Array = []
+	for rs in road_shapes:
+		if rs["rect"].intersects(trect):
+			for poly in Geometry2D.intersect_polygons(square, rs["poly"]):
+				pieces.append(poly)
+	road_cache[key] = pieces
+	return pieces
+
+
+## Draw the smooth roads and the round plaza over the ground, every piece with the same cobble texture.
+func _draw_roads(x0: int, x1: int, y0: int, y1: int) -> void:
+	for ty in range(y0, y1 + 1):
+		for tx in range(x0, x1 + 1):
+			var origin := Vector2(tx, ty) * TILE
+			var tex_here := _road_tex(tx, ty)
+			for poly in _road_pieces(tx, ty):
+				var uvs := PackedVector2Array()
+				for pt in poly:
+					uvs.append((pt - origin) / float(TILE))
+				draw_polygon(poly, PackedColorArray([Color.WHITE]), uvs, tex_here)
 
 
 func _draw() -> void:
@@ -940,6 +1200,8 @@ func _draw() -> void:
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
 			draw_texture_rect(_ground_tex(x, y), Rect2(Vector2(x, y) * TILE, Vector2(TILE, TILE)), false)
+
+	_draw_roads(x0, x1, y0, y1)
 
 	overlay_calls = []
 	var items: Array = []
@@ -959,11 +1221,8 @@ func _draw() -> void:
 		var tint := Color(0.62, 0.62, 0.7) if Game.cracked.has(n) else Color.WHITE
 		var label: String = Game.display_name(n)
 		var idle := sin(t * 3.0 + float(Game.NPCS[n]["cell"].x)) * 1.5
-		var in_boat: bool = n == "Fisherman"
-		if in_boat:
-			feet = Vector2(32.0 * TILE, 40.7 * TILE) + Vector2(0, sin(t * 1.6) * 2.0)      # sits in the middle of the boat, rocking
 		var faces_right := ppos.x > p.x
-		items.append({"y": feet.y + (30.0 if in_boat else 0.0), "f": func():
+		items.append({"y": feet.y, "f": func():
 			_draw_shape(SHAPE_OF.get(n, ""), feet, tint, faces_right, idle)
 			if n == "Fifi":            # Gigi stands right next to Fifi
 				_draw_shape("gigi", feet + Vector2(TILE, 0), tint, faces_right, -idle)
@@ -1002,9 +1261,9 @@ func _draw() -> void:
 		face_right = (ppos.x > pet_pos.x + 1.0) if pet_moving else (ppos.x > pet_pos.x)
 	var dfeet := dp + Vector2(0, 18)
 	items.append({"y": dfeet.y, "f": func(): DogSprite.draw(self, dfeet, dpose, t, face_right, 2.0)})
-	if ppos.distance_to(dp) < 170.0:
+	if not Game.pet_found and ppos.distance_to(dp) < 170.0:       # once he is at your side, his name tag is gone
 		overlay_calls.append(func(c):
-			var np: Vector2 = dp + Vector2(-150, -62 - (66.0 if (not Game.pet_found) else 0.0))
+			var np: Vector2 = dp + Vector2(-150, -62 - 66.0)
 			Game.draw_bold(c, np, "Rufus", 300.0, 22)
 			c.draw_string_outline(font, np + Vector2(0, 20), "The Dog", HORIZONTAL_ALIGNMENT_CENTER, 300.0, 15, 5, Color("1b1220"))
 			c.draw_string(font, np + Vector2(0, 20), "The Dog", HORIZONTAL_ALIGNMENT_CENTER, 300.0, 15, Color(1, 1, 1, 0.9)))

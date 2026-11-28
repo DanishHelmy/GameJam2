@@ -17,7 +17,7 @@ const INFO := {
 	"baton": ["Baton", "A swing across half the box. Dodge the cone."],
 	"cuffs": ["Handcuffs", "Lock you in place for 0.7s. No damage."],
 	"fish": ["Fish", "Flops around the box. HARD: it chases you."],
-	"whirl": ["Whirlpool", "Pulls you to the middle. No damage."],
+	"whirl": ["Whirlpool", "Pulls you in, harder near the middle. No damage."],
 	"sweep": ["Sweep", "Bars slide across the box."],
 	"slash": ["Slash", "Fast slashes at a slant."],
 	"rain": ["Rain", "Debris falls from above."],

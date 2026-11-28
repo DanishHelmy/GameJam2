@@ -184,9 +184,7 @@ func face(img: Image, cx: int, cy: int, expr: String, skin: Color = SKIN, glasse
 			px(img, cx - 3, cy + 3, INK)                                      # a wide, lopsided grin
 			rect(img, cx - 2, cy + 4, 6, 1, INK)
 			px(img, cx + 4, cy + 3, INK)
-			px(img, cx + 5, cy + 2, INK)
-			px(img, cx - 1, cy + 5, Color.WHITE)                              # a little fang
-			px(img, cx + 2, cy + 5, Color.WHITE)
+			px(img, cx + 5, cy + 2, INK)                                      # (no teeth: just the wide smile)
 		"worried":
 			rect(img, l, cy - 1, 2, 3, INK)                                   # wide, round eyes
 			rect(img, r - 1, cy - 1, 2, 3, INK)

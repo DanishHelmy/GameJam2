@@ -16,7 +16,7 @@ const MAX_HP := 4
 const HEART_GAP := {"probe": 22.0, "charm": 22.0, "confront": 22.0}
 const HEART_LIFE := 7.0
 const INVULN_TIME := 1.1
-const SHIELD_RECHARGE := 5.0
+const SHIELD_RECHARGE := 12.0     # seconds before Rufus can take another hit for you (was 5)
 const TIME_LIMIT := 260.0
 const MIN_FIGHT := 120.0         # the final fight can not be won sooner than this
 const PULSE_TIME := 0.3
@@ -82,6 +82,8 @@ func _ready() -> void:
 	for i in Game.ORDER.size():
 		timers[Game.ORDER[i]] = 2.0 + i * 4.0           # they join in one at a time
 	line = "* The whole town stands before the clocktower. Smiling. Humming."
+	if Game.pet_found:
+		line = "* The town stands before the clocktower. Rufus bristles at your side. He'll help free up to %d sleepers." % Game.DOG_HELPS
 
 
 func _say(text: String) -> void:

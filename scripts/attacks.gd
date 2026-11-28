@@ -13,7 +13,9 @@ const FISH_HOPS := 4        # how many times a fish flops to a new spot
 const FISH_HOP := 0.85      # seconds per flop
 const FISH_AIR := 0.55      # airborne part of a flop
 const FISH_REST := 0.6      # settle time after the first landing before it starts flopping
-const WHIRL_PULL := 80.0    # px/s the whirlpool drags the glass toward the centre
+const WHIRL_PULL := 40.0    # px/s the whirlpool drags the glass when you are far from its centre (a gentle tug)
+const WHIRL_PULL_MAX := 230.0   # px/s right at the centre: nearly as fast as you can move (215), so it is hard to claw back out
+const WHIRL_RANGE := 180.0  # the pull ramps up smoothly from WHIRL_PULL at this distance to WHIRL_PULL_MAX at the centre
 const DOUGH_SLOW := 0.42    # speed multiplier while standing in sticky dough
 const BLADE_LEN := 44.0          # how far the open blades reach in front of the scissors
 const SCISSOR_SCALE := 0.7       # the scissor sprite is drawn at this scale of its design size
@@ -81,7 +83,9 @@ static func pull(attacks: Array, soul: Vector2) -> Vector2:
 		if a["kind"] == "whirl" and a["t"] >= a["tele"]:
 			var to: Vector2 = (a["pos"] as Vector2) - soul
 			if to.length() > 4.0:
-				v += to.normalized() * WHIRL_PULL * clampf((float(a["life"]) - float(a["t"])) / 0.8, 0.0, 1.0)
+				var closeness := 1.0 - clampf(to.length() / WHIRL_RANGE, 0.0, 1.0)       # 0 at the range edge, 1 at the centre
+				var strength := lerpf(WHIRL_PULL, WHIRL_PULL_MAX, closeness * closeness)  # squared: it ramps up sharply near the eye
+				v += to.normalized() * strength * clampf((float(a["life"]) - float(a["t"])) / 0.8, 0.0, 1.0)
 	return v
 
 

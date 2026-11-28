@@ -15,7 +15,7 @@ const MAX_HP := 3
 const HEART_GAP := {"charm": 14.0, "probe": 20.0, "confront": 30.0}     # seconds between hearts: more often on EASY
 const HEART_LIFE := 7.0
 const INVULN_TIME := 1.1
-const SHIELD_RECHARGE := 5.0
+const SHIELD_RECHARGE := 12.0     # seconds before Rufus can take another hit for you (was 5)
 const NODE_LIFE := 4.5
 const NODE_GAP := 11.1            # a quiet beat between Truth Nodes: this is what makes a fight last
 const MIN_FIGHT := 60.0          # the fight can not be won sooner than this, however well you play
@@ -437,7 +437,7 @@ func _draw_truth_card(font: Font) -> void:
 	var hold := 2.6                                          # seconds the victory line stays readable before the fade
 	var fade := clampf((end_t - hold) / 1.4, 0.0, 1.0)
 	if fade <= 0.0:
-		draw_string(font, Vector2(BOX.position.x, 636), "They crack...", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.3, 1, 0.4))
+		draw_string(font, Vector2(BOX.position.x, 636), "They told the truth...", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.3, 1, 0.4))
 		return
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_rect(Rect2(Vector2.ZERO, Vector2(1152, 648)), Color(0, 0, 0, fade))
@@ -466,7 +466,7 @@ func _draw_tutorial(font: Font) -> void:
 		["MOVE", "WASD or Arrow Keys move your magnifying glass (diagonals too).", Color.WHITE],
 		["PULSE", "SPACE or Click pulses the glass. Use it on a green Truth Node.", Color(0.4, 1.0, 0.55)],
 		["WIN", "Fill the TRUTH bar before the clock runs out.", Color(0.4, 1.0, 0.55)],
-		["LOSE", "Every hit costs 1 HP. Lose them all and they clam up.", Color(1, 0.45, 0.5)],
+		["LOSE", "Every hit costs 1 HP. Lose them all and they kept their mouths shut.", Color(1, 0.45, 0.5)],
 	]
 	var y := 200.0
 	for l in lines:
@@ -618,4 +618,4 @@ Pulse: SPACE or click" % mode["label"])
 	if state == "won":
 		_draw_truth_card(font)
 	elif state == "lost":
-		draw_string(font, Vector2(BOX.position.x, 636), "They clam up. Press SPACE.", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.3, 0.3))
+		draw_string(font, Vector2(BOX.position.x, 636), "They kept their mouths shut. Press SPACE.", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.3, 0.3))
