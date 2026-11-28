@@ -13,6 +13,7 @@ const KINDS := {
 	"Dr. Aris": ["syringe", "splash"],
 	"Constable O'Malley": ["baton"],
 	"Fisherman": ["fish"],
+	"Baker Barnaby": ["pin"],
 	"Barnaby": ["sweep"], "Barnaby Jr.": ["sweep"], "Bart": ["sweep"], "Mrs. Gable": ["sweep"],
 	"Gideon": ["rain"], "Nico": ["rain"], "Grimsby": ["slash"],
 }
@@ -46,6 +47,10 @@ const LINES := {
 		["*yawn* Official procedure, you understand.", "Where did I put the paperwork? And my coffee...", "Form 12-B, in triplicate. Wait here."],
 		["Records are... lost. Procedurally speaking.", "I cannot comment on an ongoing something.", "You need a permit to ask me that."],
 		["Stand back! This is a lawful baton!", "You're under arrest for... asking!", "Official procedure says GO HOME."]],
+	"Baker Barnaby": [
+		["Fresh bread! Don't mind the rolling pin, dear.", "Knead, roll, bake. That's all I know.", "Everyone buys my bread. Everyone."],
+		["The bread rises so quickly lately. Odd, isn't it?", "I add... a little something. Doctor's orders.", "Roll, roll, roll. Hold still, dear."],
+		["It's in the BREAD. It was always in the bread!", "Stop asking, or I'll roll you flat!", "Eat. Sleep. Hum. That's all anyone does now."]],
 	"Fisherman": [
 		["Biting slow lately. Real slow.", "The water's gone still. Weird, huh?", "Caught a boot once. Big boot."],
 		["Saw ripples by the pier. Wrong ripples.", "Fish don't flop like that. Not unless scared.", "Not supposed to say. They'd notice."],

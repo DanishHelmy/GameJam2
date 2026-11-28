@@ -9,11 +9,15 @@ const S := 3                 # art is 16px, drawn at 3x
 const TILE := 48
 const W := 60
 const H := 44
-const STEP_SPEED := 192.0    # px/sec -> 4 tiles per second
+const MOVE_SPEED := 230.0    # px/sec at full speed (a bit under 5 tiles per second)
+const ACCEL := 1500.0        # how fast you speed up
+const FRICTION := 1900.0     # how fast you stop
+const BODY := 13.0           # collision radius of the player, in pixels
 const ART := "res://assets/art/"
 const WALK := ["g", "p", "c", "m", "s", "k"]
 
 # sprite, left tile x, bottom tile row (door step row), width in tiles
+# sprite, left tile x, door-step row, width in tiles. The original cottages (tools/make_objects.gd).
 const HOUSES := [
 	["house_a", 18, 21, 4], ["house_c", 37, 21, 4], ["house_d", 42, 21, 3],
 	["house_c", 9, 15, 4], ["house_b", 8, 33, 3], ["house_d", 12, 33, 3],
@@ -30,11 +34,17 @@ var facing: Vector2i
 var ppos: Vector2
 var target: Vector2
 var moving := false
+var vel := Vector2.ZERO      # current velocity, eased so movement feels smooth
+var face_vec := Vector2.DOWN # exact facing direction, used for interaction and the sprite
 var t := 0.0
 var pet_pos := Vector2.ZERO
+var pet_moving := false
 var camera := Camera2D.new()
 var hud := Label.new()
-var box := ColorRect.new()
+var frame := ColorRect.new()      # white border of the dialogue box
+var box := ColorRect.new()        # black inside
+const BOX_SIZE := Vector2(820, 300)
+const MENU_W := 250.0
 var text := Label.new()
 var in_dialogue := false
 var boss_ready_said := false
@@ -44,7 +54,15 @@ var menu_idx := 0
 var menu_npc := ""
 var menu_labels: Array = []
 var menu_keys_down := {}
-const MENU := [["PROBE", "probe"], ["CHARM", "charm"], ["CONFRONT", "confront"], ["WALK AWAY", ""]]
+const DogSprite := preload("res://scripts/dog_sprite.gd")
+const BAKER := "Baker Barnaby"
+const MENU := ["QUESTION", "WALK AWAY"]
+var menu_items: Array = []     # what the main menu shows right now (the baker also offers a treat)
+const DIFF_COLOR := {"charm": Color(0.4, 1.0, 0.5), "probe": Color(1.0, 0.9, 0.3), "confront": Color(1.0, 0.35, 0.3)}
+var menu_stage := "main"      # main / pick / reveal
+var menu_questions: Array = []   # the 3 questions shown this time: [text, mode]
+var menu_pick := 0
+var menu_mode := ""
 var space_was_down := true   # a Space held from another scene must not fire instantly
 
 
@@ -59,7 +77,7 @@ func _ready() -> void:
 	cell = Game.player_cell
 	facing = Game.player_facing
 	ppos = _center(cell)
-	pet_pos = ppos - Vector2(facing) * 30.0
+	pet_pos = ppos - Vector2(facing) * 32.0
 	add_child(camera)
 	camera.position = ppos
 	camera.limit_left = 0
@@ -81,24 +99,35 @@ func _ready() -> void:
 	ui.layer = 4
 	add_child(ui)
 	hud.position = Vector2(12, 8)
-	hud.add_theme_font_size_override("font_size", 18)
+	hud.add_theme_font_override("font", Game.ui_font)
+	hud.add_theme_font_size_override("font_size", 22)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	hud.add_theme_constant_override("outline_size", 6)
 	ui.add_child(hud)
-	box.color = Color(0, 0, 0, 0.85)
-	box.position = Vector2(40, 470)
-	box.size = Vector2(1072, 150)
-	box.visible = false
-	ui.add_child(box)
-	text.position = Vector2(16, 12)
-	text.size = Vector2(1040, 130)
+	# The dialogue box: white frame, black fill (Undertale style), centred on the screen.
+	frame.color = Color.WHITE
+	frame.size = BOX_SIZE + Vector2(12, 12)
+	frame.position = (Vector2(1152, 648) - frame.size) / 2.0
+	frame.visible = false
+	ui.add_child(frame)
+	box.color = Color(0, 0, 0, 1.0)
+	box.position = Vector2(6, 6)
+	box.size = BOX_SIZE
+	frame.add_child(box)
+	text.position = Vector2(34, 22)
+	text.size = BOX_SIZE - Vector2(68, 44)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.add_theme_font_size_override("font_size", 20)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	text.add_theme_font_override("font", Game.ui_font)
+	text.add_theme_font_size_override("font_size", 30)
 	box.add_child(text)
-	for i in 4:
+	for i in 3:
 		var lab := Label.new()
-		lab.position = Vector2(30 + i * 260, 108)
-		lab.add_theme_font_size_override("font_size", 24)
+		lab.size = Vector2(MENU_W, 44)
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lab.add_theme_font_override("font", Game.ui_font)
+		lab.add_theme_font_size_override("font_size", 34)
 		lab.visible = false
 		box.add_child(lab)
 		menu_labels.append(lab)
@@ -126,9 +155,9 @@ func _block(x: int, y: int, w: int, h: int, ch: String) -> void:
 
 
 ## Adds a sprite drawn at 3x, centred on cx, with its bottom edge at `bottom` (pixels).
-func _thing(name: String, cx: float, bottom: float) -> void:
+func _thing(name: String, cx: float, bottom: float, scale: float = S) -> void:
 	var tx := _t(name)
-	var size := Vector2(tx.get_width(), tx.get_height()) * S
+	var size := Vector2(tx.get_width(), tx.get_height()) * scale
 	things.append({"tex": tx, "pos": Vector2(cx - size.x / 2.0, bottom - size.y), "size": size, "y": bottom})
 
 
@@ -195,6 +224,7 @@ func _build_map() -> void:
 		_on_cell("lamp", l.x, l.y)
 	for b in [Vector2i(12, 12), Vector2i(35, 13), Vector2i(24, 28), Vector2i(43, 27), Vector2i(5, 20), Vector2i(9, 26), Vector2i(47, 15), Vector2i(27, 33), Vector2i(20, 33)]:
 		_on_cell("bush", b.x, b.y)
+	_on_cell("dumpster", 22, 33)           # the dog rummages here
 	_on_cell("crate", 19, 23)
 	_on_cell("crate", 20, 23)
 	_on_cell("barrel", 22, 23)
@@ -233,7 +263,7 @@ func _clear_around(x: int, y: int) -> bool:
 # ---------------------------------------------------------------- helpers
 
 func _refresh_hud() -> void:
-	var pet := "  |  Sidekick: %s" % ("with you" if Game.pet_found else "missing")
+	var pet := "  |  Sidekick: %s" % ("with you" if Game.pet_found else ("treat in hand" if Game.has_dog_treat else "missing"))
 	var goal := "Questioned: %d/%d" % [Game.cracked_count(), Game.ORDER.size()]
 	if Game.all_cracked():
 		goal = "Everyone's gathering at the CLOCKTOWER"
@@ -286,6 +316,54 @@ func _walkable(c: Vector2i) -> bool:
 	return n == "" and not _pet_here(c)
 
 
+# ---------------------------------------------------------------- free movement
+
+## True if a circle at `p` would overlap a blocked tile.
+func _blocked_at(p: Vector2) -> bool:
+	var x0 := int(floor((p.x - BODY) / TILE))
+	var x1 := int(floor((p.x + BODY) / TILE))
+	var y0 := int(floor((p.y - BODY) / TILE))
+	var y1 := int(floor((p.y + BODY) / TILE))
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			if not _walkable(Vector2i(cx, cy)):
+				# only count it if the circle really touches that tile's square
+				var tile := Rect2(Vector2(cx, cy) * TILE, Vector2(TILE, TILE))
+				var nearest := p.clamp(tile.position, tile.end)
+				if p.distance_to(nearest) < BODY:
+					return true
+	return false
+
+
+## Move by `step`, one axis at a time, so you slide along walls instead of sticking to them.
+func _move_body(step: Vector2) -> void:
+	if step == Vector2.ZERO:
+		return
+	var nx := ppos + Vector2(step.x, 0.0)
+	if not _blocked_at(nx):
+		ppos = nx
+	else:
+		vel.x = 0.0
+	var ny := ppos + Vector2(0.0, step.y)
+	if not _blocked_at(ny):
+		ppos = ny
+	else:
+		vel.y = 0.0
+
+
+## The 4-way facing used by the sprite (the sidekick trail and interaction also use it).
+func _snap_dir(v: Vector2) -> Vector2i:
+	if absf(v.x) > absf(v.y):
+		return Vector2i.RIGHT if v.x > 0.0 else Vector2i.LEFT
+	return Vector2i.DOWN if v.y > 0.0 else Vector2i.UP
+
+
+## What Space acts on: the tile just in front of the player, reaching a little past the body.
+func _front_cell() -> Vector2i:
+	var probe := ppos + face_vec.normalized() * (BODY + 16.0)
+	return Vector2i(int(floor(probe.x / TILE)), int(floor(probe.y / TILE)))
+
+
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
@@ -300,10 +378,13 @@ func _process(delta: float) -> void:
 	space_was_down = space
 
 	if Game.pet_found:
-		pet_pos = pet_pos.move_toward(ppos - Vector2(facing) * 30.0, 200.0 * delta)
+		var want := ppos - face_vec * 32.0
+		pet_moving = pet_pos.distance_to(want) > 4.0
+		pet_pos = pet_pos.move_toward(want, maxf(vel.length(), 140.0) * 1.15 * delta)
 
 	if menu_open:
 		_menu_input(space_pressed)
+		_bounce_menu()
 		queue_redraw()
 		return
 	if in_dialogue:
@@ -312,21 +393,20 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	if moving:
-		ppos = ppos.move_toward(target, STEP_SPEED * delta)
-		if ppos == target:
-			moving = false
-			cell += facing
-	if not moving:
-		var dir := _read_dir()
-		if dir != Vector2i.ZERO:
-			facing = dir                      # turning always works, like Pokemon
-			if _walkable(cell + dir):
-				moving = true
-				target = _center(cell + dir)
-		if space_pressed:
-			_interact(cell + facing)
-	camera.position = ppos
+	var want_dir := _read_vec()
+	if want_dir != Vector2.ZERO:
+		vel = vel.move_toward(want_dir * MOVE_SPEED, ACCEL * delta)
+		face_vec = want_dir
+		facing = _snap_dir(want_dir)
+	else:
+		vel = vel.move_toward(Vector2.ZERO, FRICTION * delta)
+	moving = vel.length() > 8.0
+	_move_body(vel * delta)
+	cell = Vector2i(int(floor(ppos.x / TILE)), int(floor(ppos.y / TILE)))
+	if space_pressed:
+		_interact(_front_cell())
+	# The camera glides after the player so there's no snap, then clamps to the map.
+	camera.position = camera.position.lerp(ppos, clampf(delta * 10.0, 0.0, 1.0))
 	queue_redraw()
 
 
@@ -335,9 +415,14 @@ func _interact(c: Vector2i) -> void:
 	if Game.all_cracked() and (c == Game.FINAL_BOSS_CELL or c == Game.FINAL_BOSS_CELL + Vector2i(1, 0)):
 		_start_boss()
 	elif _pet_here(c):
-		Game.pet_found = true
-		pet_pos = _center(Game.PET_CELL)
-		_say("Curled up in the tall grass at the edge of the woods... your brother's old dog, thinner than you remember. It wags its tail and falls in beside you. Sidekick unlocked: it will sniff out lies and shield your Soul at night.")
+		if Game.has_dog_treat:
+			Game.pet_found = true
+			Game.has_dog_treat = false
+			pet_pos = _center(Game.PET_CELL)
+			_refresh_hud()
+			_say("You hold out the biscuit. The dog freezes, ears up, tail going. It creeps out of the dumpster, takes the treat gently, and leans against your leg. Your brother's old dog. It's yours now.\n\n[SIDEKICK: it shields you, and in the final fight it frees up to %d sleepers.]" % Game.DOG_HELPS)
+		else:
+			_say("A scruffy dog is rummaging inside a dumpster. When you step close, it bolts a few paces and growls, tail tucked. It wants food, not a stranger. Maybe somebody in town has a treat.")
 	elif npc != "":
 		_interrogate(npc)
 	elif _inside(c):
@@ -367,54 +452,143 @@ func _start_boss() -> void:
 
 func _open_menu(npc: String) -> void:
 	menu_open = true
+	menu_stage = "main"
 	menu_npc = npc
 	menu_idx = 0
-	box.visible = true
+	menu_pick = 0
+	menu_items = ["QUESTION", "WALK AWAY"]
+	if npc == BAKER and not Game.treat_asked and not Game.pet_found:
+		menu_items = ["QUESTION", "ASK FOR A TREAT", "WALK AWAY"]
+	menu_questions = []
+	var pool: Dictionary = Game.QUESTIONS[npc]
+	for mode_id in ["charm", "probe", "confront"]:
+		var qs: Array = pool[mode_id]
+		menu_questions.append([qs[randi() % qs.size()], mode_id])    # one random question per difficulty
+	menu_questions.shuffle()      # the position of a question never gives away its difficulty
+	frame.visible = true
 	_refresh_menu()
+
+
+## Lay the main-menu choices out centred along the bottom of the box. The highlighted one bounces
+## (see _bounce_menu, which runs every frame).
+func _layout_menu_labels() -> void:
+	var n := menu_items.size()
+	var gap := 40.0
+	var total := n * MENU_W + (n - 1) * gap
+	var x0 := (BOX_SIZE.x - total) / 2.0
+	for i in menu_labels.size():
+		var lab: Label = menu_labels[i]
+		lab.visible = i < n
+		if i < n:
+			lab.text = ("* " if i == menu_idx else "") + menu_items[i]
+			lab.position = Vector2(x0 + i * (MENU_W + gap), BOX_SIZE.y - 82)
+			lab.add_theme_color_override("font_color", Color(1.0, 0.9, 0.2) if i == menu_idx else Color.WHITE)
+
+
+func _bounce_menu() -> void:
+	if not menu_open or menu_stage != "main":
+		return
+	var n := menu_items.size()
+	for i in n:
+		var lab: Label = menu_labels[i]
+		var base_y := BOX_SIZE.y - 82.0
+		if i == menu_idx:
+			lab.position.y = base_y - absf(sin(t * 7.0)) * 9.0           # the hovered choice hops
+		else:
+			lab.position.y = base_y
 
 
 func _refresh_menu() -> void:
 	var d: Dictionary = Game.NPCS[menu_npc]
-	var hint: String = Game.MODES[MENU[menu_idx][1]]["hint"] if MENU[menu_idx][1] != "" else "Step back. Nothing is lost."
-	var mood := "smiles too widely at you" if Game.night_amount() < 0.4 else ("eyes you warily" if Game.night_amount() < 0.7 else "glares at you")
-	text.text = "* %s the %s %s.\n* %s" % [menu_npc, d["who"], mood, hint]
-	for i in 4:
-		var lab: Label = menu_labels[i]
-		lab.visible = true
-		lab.text = ("> " if i == menu_idx else "   ") + MENU[i][0]
-		lab.add_theme_color_override("font_color", Color(1.0, 0.9, 0.2) if i == menu_idx else Color.WHITE)
+	text.remove_theme_color_override("font_color")
+	if menu_stage == "main":
+		var mood := "smiles too widely at you" if Game.night_amount() < 0.4 else ("eyes you warily" if Game.night_amount() < 0.7 else "glares at you")
+		text.text = "* %s the %s %s." % [menu_npc, d["who"], mood]
+		_layout_menu_labels()
+	elif menu_stage == "pick":
+		for lab in menu_labels:
+			lab.visible = false
+		var out := "* What do you ask?"
+		for i in 3:
+			var q: Array = menu_questions[i]
+			out += "\n%s %d. %s" % [">" if i == menu_pick else " ", i + 1, q[0]]
+		text.text = out
+	else:   # reveal
+		var q2: Array = menu_questions[menu_pick]
+		var diff: String = Game.MODES[menu_mode]["label"]
+		text.text = "* You ask: %s\n\nDIFFICULTY:  %s\n\n[Space]" % [q2[0], diff]
+		text.add_theme_color_override("font_color", DIFF_COLOR[menu_mode])
 
 
 func _menu_input(space_pressed: bool) -> void:
 	var left := Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)
 	var right := Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)
-	if left and not menu_keys_down.get("l", false):
-		menu_idx = (menu_idx + 3) % 4
-		_refresh_menu()
-	if right and not menu_keys_down.get("r", false):
-		menu_idx = (menu_idx + 1) % 4
-		_refresh_menu()
+	var up := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
+	var down := Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
+	var changed := false
+	if menu_stage == "main":
+		var n_items := menu_items.size()
+		if left and not menu_keys_down.get("l", false):
+			menu_idx = (menu_idx + n_items - 1) % n_items
+			changed = true
+		if right and not menu_keys_down.get("r", false):
+			menu_idx = (menu_idx + 1) % n_items
+			changed = true
+		for i in n_items:
+			if Input.is_key_pressed(KEY_1 + i) and menu_idx != i:
+				menu_idx = i
+				changed = true
+	elif menu_stage == "pick":
+		if up and not menu_keys_down.get("u", false):
+			menu_pick = (menu_pick + 2) % 3
+			changed = true
+		if down and not menu_keys_down.get("d", false):
+			menu_pick = (menu_pick + 1) % 3
+			changed = true
+		for i in 3:
+			if Input.is_key_pressed(KEY_1 + i) and menu_pick != i:
+				menu_pick = i
+				changed = true
 	menu_keys_down["l"] = left
 	menu_keys_down["r"] = right
-	for i in 4:
-		if Input.is_key_pressed(KEY_1 + i) and menu_idx != i:
-			menu_idx = i
-			_refresh_menu()
+	menu_keys_down["u"] = up
+	menu_keys_down["d"] = down
+	if changed:
+		_refresh_menu()
 	if not space_pressed:
 		return
-	menu_open = false
-	for lab in menu_labels:
-		lab.visible = false
-	var mode: String = MENU[menu_idx][1]
-	if mode == "":
-		box.visible = false           # walked away: no question used
-		return
-	Game.attempts[menu_npc] = Game.attempts.get(menu_npc, 0) + 1
-	Game.pending_npc = menu_npc
-	Game.pending_mode = mode
-	Game.player_cell = cell
-	Game.player_facing = facing
-	get_tree().change_scene_to_file("res://scenes/interrogation.tscn")
+	if menu_stage == "main":
+		var choice: String = menu_items[menu_idx]
+		if choice == "WALK AWAY":
+			menu_open = false
+			for lab in menu_labels:
+				lab.visible = false
+			frame.visible = false
+			return
+		if choice == "ASK FOR A TREAT":
+			menu_open = false
+			for lab in menu_labels:
+				lab.visible = false
+			Game.treat_asked = true
+			Game.has_dog_treat = true
+			_say("\"A treat? Oh, of course, dear!\" Barnaby rummages under the counter and presses something into your hand. It's a crunchy, bone-shaped biscuit. \"...Dog treat. Wrong tray. Well. Somebody in town might like it.\"\n\n[You received: DOG TREAT]")
+			_refresh_hud()
+			return
+		menu_stage = "pick"
+		_refresh_menu()
+	elif menu_stage == "pick":
+		menu_mode = menu_questions[menu_pick][1]
+		menu_stage = "reveal"
+		_refresh_menu()
+	else:
+		menu_open = false
+		text.remove_theme_color_override("font_color")
+		Game.attempts[menu_npc] = Game.attempts.get(menu_npc, 0) + 1
+		Game.pending_npc = menu_npc
+		Game.pending_mode = menu_mode
+		Game.player_cell = cell
+		Game.player_facing = facing
+		get_tree().change_scene_to_file("res://scenes/interrogation.tscn")
 
 
 ## Called when we come back from the interrogation Soul Box.
@@ -442,21 +616,20 @@ func _finish_interrogation() -> void:
 
 func _say(msg: String) -> void:
 	text.text = msg + "\n\n[Space]"
-	box.visible = true
+	frame.visible = true
 	in_dialogue = true
 
 
 func _end_dialogue() -> void:
-	box.visible = false
+	frame.visible = false
 	in_dialogue = false
 
 
-func _read_dir() -> Vector2i:
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): return Vector2i.UP
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): return Vector2i.DOWN
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): return Vector2i.LEFT
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): return Vector2i.RIGHT
-	return Vector2i.ZERO
+func _read_vec() -> Vector2:
+	var v := Vector2(
+		float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
+		float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
+	return v.normalized()                # so a diagonal is the same speed as a straight line
 
 
 # ---------------------------------------------------------------- drawing
@@ -490,7 +663,7 @@ func _draw() -> void:
 			items.append({"y": th["y"], "f": func(): draw_texture_rect(th["tex"], Rect2(th["pos"], th["size"]), false)})
 
 	# Placeholder characters (real sprites come later).
-	var font := ThemeDB.fallback_font
+	var font := Game.ui_font
 	for n in Game.NPCS:
 		if Game.all_cracked():
 			break                      # everyone has left for the clocktower
@@ -519,17 +692,29 @@ func _draw() -> void:
 		var gp := _center(Game.FINAL_BOSS_CELL) + Vector2(0, 16)
 		items.append({"y": gp.y, "f": func():
 			for i in Game.ORDER.size():
-				var q := gp + Vector2((i - 3) * 22.0, (i % 2) * 14.0 - 6.0)
+				var q := gp + Vector2((i - (Game.ORDER.size() - 1) / 2.0) * 22.0, (i % 2) * 14.0 - 6.0)
 				draw_circle(q + Vector2(2, 4), 12.0, Color(0, 0, 0, 0.2))
 				draw_circle(q, 12.0, Color("3b2a3f"))
 				draw_circle(q, 10.0, Game.NPCS[Game.ORDER[i]]["color"])
 			draw_string(font, gp + Vector2(-70, -34), "Press SPACE to face them", HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color(1, 0.9, 0.3))})
 
-	# Sidekick dog (placeholder).
-	var dp := _center(Game.PET_CELL) if not Game.pet_found else pet_pos
-	items.append({"y": dp.y + 10, "f": func():
-		draw_circle(dp, 9.0, Color("3b2a3f"))
-		draw_circle(dp, 7.0, Color("c8884a"))})
+	# Sidekick dog (sprite from assets/art/dog_sheet.png).
+	var dp := (_center(Game.PET_CELL) + Vector2(26, -30)) if not Game.pet_found else pet_pos     # tucked against the dumpster
+	var scared := false
+	var dpose := DogSprite.Pose.STAND
+	var face_right := false
+	if not Game.pet_found:
+		var d := ppos.distance_to(dp)
+		if d < 90.0:
+			scared = true
+			dp += Vector2(-14, 4) * clampf(1.0 - d / 90.0, 0.0, 1.0) * 1.6      # shies away when you get close
+		dpose = DogSprite.Pose.SIT if scared else DogSprite.Pose.RUMMAGE
+		face_right = false                                                       # head toward the bin
+	else:
+		dpose = DogSprite.Pose.WALK if pet_moving else (DogSprite.Pose.WAG if int(t * 0.5) % 3 == 0 else DogSprite.Pose.STAND)
+		face_right = (ppos.x > pet_pos.x + 1.0) if pet_moving else (ppos.x > pet_pos.x)
+	var dfeet := dp + Vector2(0, 18)
+	items.append({"y": dfeet.y, "f": func(): DogSprite.draw(self, dfeet, dpose, t, face_right, 3.0)})
 
 	# Player (placeholder).
 	var pp := ppos

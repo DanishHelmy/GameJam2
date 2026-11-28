@@ -5,6 +5,7 @@ extends Node2D
 
 const Atk := preload("res://scripts/attacks.gd")
 const Barks := preload("res://scripts/barks.gd")
+const Burst := preload("res://scripts/burst.gd")
 
 const BOX := Rect2(376, 232, 400, 290)
 const GLASS_RADIUS := 8.0
@@ -50,6 +51,8 @@ var line := ""
 var line_t := 0.0
 var line_i := 0
 var spoke_marks := [false, false]
+var bursts: Array = []
+var box_glow := 0.0
 var state := "playing"       # playing / won / lost
 var end_t := 0.0
 var rng := RandomNumberGenerator.new()
@@ -101,11 +104,15 @@ func _say_now(text: String) -> void:
 
 
 func _process(delta: float) -> void:
-	var space := Input.is_key_pressed(KEY_SPACE)
+	var space := Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var space_pressed := space and not space_was_down
 	space_was_down = space
 	flash = maxf(0.0, flash - delta)
 	shake = maxf(0.0, shake - delta)
+	box_glow = maxf(0.0, box_glow - delta * 3.0)
+	for bu in bursts:
+		Burst.update(bu, delta)
+	bursts = bursts.filter(func(bu): return not bu["dead"])
 	if state != "playing":
 		end_t += delta
 		if end_t > 0.5 and space_pressed:
@@ -145,9 +152,16 @@ func _process(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer <= 0.0 and attacks.size() < MAX_ATTACKS:
 		var k: String = kinds[rng.randi() % kinds.size()]
-		attacks.append_array(Atk.make(k, rng, soul, mode["speed"], TELE_MULT[mode_id]))
-		var ramp := 1.0 + clampf(t / TIME_LIMIT, 0.0, 1.0) * 0.5
-		spawn_timer = BASE_SPAWN / (mode["density"] * ramp) * rng.randf_range(0.8, 1.25)
+		# Harder = more fish: HARD starts with one extra, and every half of the clock adds another.
+		var extra: int = (1 if mode_id == "confront" else 0) + (0 if mode_id == "charm" else int(t / TIME_LIMIT * 2.0))
+		if k == "fish" and _fish_alive():
+			spawn_timer = 0.25          # one fish attack at a time: wait until the last one is gone
+		else:
+			attacks.append_array(Atk.make(k, rng, soul, mode["speed"], TELE_MULT[mode_id], extra))
+			var ramp := 1.0 + clampf(t / TIME_LIMIT, 0.0, 1.0) * 0.5
+			spawn_timer = BASE_SPAWN / (mode["density"] * ramp) * rng.randf_range(0.8, 1.25)
+			if k == "baton":            # the next baton comes later, so each swing gets its own moment
+				spawn_timer = maxf(spawn_timer, 3.0 / mode["density"])
 	for a in attacks:
 		Atk.update(a, delta, rng)
 	attacks = attacks.filter(func(a): return not a.get("dead", false))
@@ -176,6 +190,13 @@ func _process(delta: float) -> void:
 		state = "lost"
 		_say_now("Time's up. We're done here.")
 	queue_redraw()
+
+
+func _fish_alive() -> bool:
+	for a in attacks:
+		if a["kind"] == "fish":
+			return true
+	return false
 
 
 func _check_cracks() -> void:
@@ -209,8 +230,13 @@ func _update_node(delta: float) -> void:
 	elif pulse >= 0.0:
 		var pr := 22.0 + 30.0 * (pulse / PULSE_TIME)
 		got = soul.distance_to(node_pos) <= pr + rad * 0.6
+		if mode_id == "charm":                       # EASY: a big forgiving node, any touch of the pulse counts
+			got = soul.distance_to(node_pos) <= rad + GLASS_RADIUS + 14.0
 	if got:
 		meter = minf(100.0, meter + mode["gain"])
+		bursts.append(Burst.make(BOX.position + node_pos, "+TRUTH", Color(0.3, 1.0, 0.45), rng))
+		box_glow = 1.0
+		shake = maxf(shake, 0.12)
 		node_active = false
 		node_gap = NODE_GAP
 	elif node_age >= NODE_LIFE:      # the memory fades: it costs a little progress
@@ -256,7 +282,7 @@ func _draw_speaker(font: Font, name: String, cx: float, col: Color, talking: boo
 
 
 func _draw() -> void:
-	var font := ThemeDB.fallback_font
+	var font := Game.ui_font
 	var shk := Vector2(rng.randf_range(-4, 4), rng.randf_range(-4, 4)) if shake > 0.0 else Vector2.ZERO
 	draw_set_transform(shk, 0.0, Vector2.ONE)
 	draw_rect(Rect2(Vector2.ZERO, Vector2(1152, 648)), Color(0.03, 0.02, 0.06))
@@ -299,7 +325,9 @@ func _draw() -> void:
 		var pr := 22.0 + 30.0 * (pulse / PULSE_TIME)
 		draw_arc(BOX.position + soul, pr, 0.0, TAU, 32, Color(1, 1, 0.6, 1.0 - pulse / PULSE_TIME), 3.0)
 	_draw_glass(BOX.position + soul)
-	draw_rect(BOX, Color.WHITE, false, 4.0)
+	for bu in bursts:
+		Burst.draw(bu, self, font)
+	draw_rect(BOX, Color.WHITE.lerp(Color(0.3, 1.0, 0.45), box_glow), false, 4.0 + 4.0 * box_glow)
 
 	# HUD under the box (Undertale-style status bar).
 	var y := BOX.end.y + 26
@@ -313,9 +341,7 @@ func _draw() -> void:
 	draw_rect(Rect2(BOX.position.x + 60, y + 14, 340, 16), Color(0.15, 0.15, 0.15))
 	draw_rect(Rect2(BOX.position.x + 60, y + 14, 3.4 * meter, 16), Color(0.3, 0.95, 0.4))
 	draw_rect(Rect2(BOX.position.x + 60, y + 14, 340, 16), Color.WHITE, false, 2.0)
-	var tip := "%s  |  Move: WASD/Arrows   Pulse: SPACE on a green Truth Node" % mode["label"]
-	if mode["linger"]:
-		tip = "%s  |  Move: WASD/Arrows   Stay near a green Truth Node to fill it" % mode["label"]
+	var tip := "%s  |  Move: WASD/Arrows   Pulse: SPACE or click on a green Truth Node" % mode["label"]
 	draw_string(font, Vector2(BOX.position.x, y + 56), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
 	if Game.pet_found:
 		draw_string(font, Vector2(BOX.position.x + 250, y + 28), "Dog shield: %s" % ("READY" if shield_ready else "..."), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.5, 0.9, 1.0))

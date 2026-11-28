@@ -232,6 +232,33 @@ func props() -> void:
 	save(bt, "boat")
 
 
+func dumpster() -> void:
+	var img := newimg(40, 28)
+	rect(img, 2, 8, 36, 18, Color("3f7a52"))                     # green body
+	rect(img, 2, 8, 36, 2, Color("5aa070"))
+	for xx in range(6, 36, 7):
+		rect(img, xx, 11, 1, 14, Color("2f5e3f"))                # ribs
+	rect(img, 0, 5, 40, 4, Color("2f5e3f"))                      # lid, propped open
+	rect(img, 0, 5, 40, 1, Color("4d8a62"))
+	rect(img, 3, 25, 4, 3, Color("2a2a38"))                      # wheels
+	rect(img, 33, 25, 4, 3, Color("2a2a38"))
+	rect(img, 14, 14, 12, 7, Color("e8e0c0"))                    # a scrap of paper
+	px(img, 18, 13, Color("c04040"))
+	px(img, 28, 12, Color("c0b050"))
+	save(img, "dumpster")
+
+
+func dog_treat() -> void:
+	var img := newimg(14, 10)
+	rect(img, 2, 3, 10, 4, Color("c8884a"))                      # a bone-shaped biscuit
+	disc(img, 2, 3, 2, Color("e0a868"))
+	disc(img, 2, 7, 2, Color("e0a868"))
+	disc(img, 12, 3, 2, Color("e0a868"))
+	disc(img, 12, 7, 2, Color("e0a868"))
+	rect(img, 3, 4, 8, 1, Color("e0a868"))
+	save(img, "dog_treat")
+
+
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	house("house_a", Color("e8c9a0"), Color("c8503c"), Color("fff4e0"), Color("7b4f2a"), 4)
@@ -240,6 +267,8 @@ func _init() -> void:
 	house("house_d", Color("f0b8b0"), Color("5a8f5a"), Color("fff4e0"), Color("6a3b2a"), 3)
 	house("house_e", Color("ead9a0"), Color("b8743c"), Color("fff4e0"), Color("5a3b2a"), 4)
 	tree()
+	dumpster()
+	dog_treat()
 	fountain()
 	clocktower()
 	props()

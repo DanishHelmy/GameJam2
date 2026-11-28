@@ -5,6 +5,8 @@ extends Node2D
 
 const Atk := preload("res://scripts/attacks.gd")
 const Barks := preload("res://scripts/barks.gd")
+const Burst := preload("res://scripts/burst.gd")
+const DogSprite := preload("res://scripts/dog_sprite.gd")
 
 const BOX := Rect2(376, 232, 400, 290)
 const GLASS_RADIUS := 8.0
@@ -21,6 +23,7 @@ const CAGE_RADIUS := 20.0
 const FREE_GAIN := 100.0 / 8.0
 const MAX_ATTACKS := 12
 const BAR_NAME := "FREE THE SLEEPERS"
+const DOG_SPEED := 300.0
 
 var t := 0.0
 var hp := MAX_HP
@@ -39,7 +42,14 @@ var cage_gap := 1.5
 var pulse := -1.0
 var pulse_cd := 0.0
 var flash := 0.0
+var bursts: Array = []
+var box_glow := 0.0
 var shake := 0.0
+var dog_state := "none"      # none / follow / dash / free / leave / gone
+var dog_helped := 0
+var dog_pos := Vector2.ZERO  # box-local
+var dog_wait := 2.0          # seconds before the dog will go for a cage
+var dog_t := 0.0
 var line := ""
 var line_t := 0.0
 var line_i := 0
@@ -53,6 +63,9 @@ func _ready() -> void:
 	rng.randomize()
 	soul = BOX.size / 2.0
 	shield_ready = Game.pet_found
+	if Game.pet_found:
+		dog_state = "follow"
+		dog_pos = soul + Vector2(-26, 14)
 	for i in Game.ORDER.size():
 		timers[Game.ORDER[i]] = 1.5 + i * 0.5
 	line = "* The whole town stands before the clocktower. Smiling. Humming."
@@ -78,6 +91,10 @@ func _process(delta: float) -> void:
 	space_was_down = space
 	flash = maxf(0.0, flash - delta)
 	shake = maxf(0.0, shake - delta)
+	box_glow = maxf(0.0, box_glow - delta * 3.0)
+	for bu in bursts:
+		Burst.update(bu, delta)
+	bursts = bursts.filter(func(bu): return not bu["dead"])
 	line_t += delta
 	state_t += delta
 	if state == "intro":
@@ -88,9 +105,10 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	if state != "playing":
-		if state_t > 0.6 and space_pressed:
-			Game.reset_run()
-			get_tree().change_scene_to_file("res://scenes/town.tscn")
+		if state_t > 1.2 and space_pressed:
+			Game.boss_result = state                     # "won" / "lost": read by the ending screen
+			Game.end_stats = {"freed": freed, "cracked": Game.cracked_count(), "dog": Game.pet_found, "dog_helped": dog_helped}
+			get_tree().change_scene_to_file("res://scenes/ending.tscn")
 			return
 		queue_redraw()
 		return
@@ -100,7 +118,8 @@ func _process(delta: float) -> void:
 	pulse_cd = maxf(0.0, pulse_cd - delta)
 	if line_t > 3.6:
 		_bark()
-	if Game.pet_found and not shield_ready:
+	_update_dog(delta)
+	if dog_state != "none" and dog_state != "gone" and dog_state != "leave" and not shield_ready:
 		shield_timer -= delta
 		if shield_timer <= 0.0:
 			shield_ready = true
@@ -128,7 +147,10 @@ func _process(delta: float) -> void:
 		if timers[n] <= 0.0 and attacks.size() < MAX_ATTACKS:
 			var kinds: Array = Barks.kinds_for(n)
 			var k: String = kinds[rng.randi() % kinds.size()]
-			attacks.append_array(Atk.make(k, rng, soul, 1.15, 1.0))
+			if k == "fish" and attacks.any(func(x): return x["kind"] == "fish"):
+				timers[n] = 0.5
+				continue
+			attacks.append_array(Atk.make(k, rng, soul, 1.15, 1.0, int(t / TIME_LIMIT * 2.0)))
 			timers[n] = rng.randf_range(4.2, 6.0) / ramp
 		elif timers[n] <= 0.0:
 			timers[n] = 0.6
@@ -164,6 +186,51 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _free_cage(label: String) -> void:
+	freed += 1
+	bursts.append(Burst.make(BOX.position + cage_pos, label, Color(0.45, 0.9, 1.0), rng))
+	box_glow = 1.0
+	shake = maxf(shake, 0.12)
+	meter = minf(100.0, meter + FREE_GAIN)
+	cage_active = false
+	cage_gap = CAGE_GAP
+
+
+## The dog trails you, dashes to a cage to free it (at most DOG_HELPS times), then runs out of the box.
+func _update_dog(delta: float) -> void:
+	if dog_state == "none" or dog_state == "gone":
+		return
+	dog_t += delta
+	match dog_state:
+		"follow":
+			var want := soul + Vector2(-26, 14)
+			dog_pos = dog_pos.move_toward(want, DOG_SPEED * 0.8 * delta)
+			dog_wait -= delta
+			if cage_active and dog_wait <= 0.0 and cage_age > 0.4 and cage_age < CAGE_LIFE - 1.4 and dog_helped < Game.DOG_HELPS:
+				dog_state = "dash"
+		"dash":
+			if not cage_active:
+				dog_state = "follow"           # you got there first
+				dog_wait = 1.0
+			else:
+				dog_pos = dog_pos.move_toward(cage_pos, DOG_SPEED * delta)
+				if dog_pos.distance_to(cage_pos) < 12.0:
+					_free_cage("DOG FREED!")
+					dog_helped += 1
+					dog_wait = 4.0
+					if dog_helped >= Game.DOG_HELPS:
+						dog_state = "leave"
+						_say("* The dog gives one last bark, then bolts out of the box. It has done all it can.")
+						shield_ready = false      # it takes its shield with it
+					else:
+						dog_state = "follow"
+		"leave":
+			var out := Vector2(-90.0, dog_pos.y)                # runs off the left edge of the box
+			dog_pos = dog_pos.move_toward(out, DOG_SPEED * 1.2 * delta)
+			if dog_pos.x <= -60.0:
+				dog_state = "gone"
+
+
 func _update_cage(delta: float) -> void:
 	if not cage_active:
 		cage_gap -= delta
@@ -178,11 +245,7 @@ func _update_cage(delta: float) -> void:
 	if pulse >= 0.0:
 		var pr := 22.0 + 30.0 * (pulse / PULSE_TIME)
 		if soul.distance_to(cage_pos) <= pr + CAGE_RADIUS * 0.6:
-			freed += 1
-			meter = minf(100.0, meter + FREE_GAIN)
-			cage_active = false
-			cage_gap = CAGE_GAP
-			flash = 0.0
+			_free_cage("FREED!")
 			return
 	if cage_age >= CAGE_LIFE:      # the sleeper is dragged back under: you lose some progress
 		meter = maxf(0.0, meter - FREE_GAIN * 0.5)
@@ -220,6 +283,16 @@ func _draw_face(font: Font, name: String, cx: float, col: Color, idx: int) -> vo
 	draw_string(font, Vector2(cx - 48, y + 46), name.get_slice(" ", name.count(" ")), HORIZONTAL_ALIGNMENT_CENTER, 96, 11, Color.WHITE)
 
 
+func _draw_dog(p: Vector2, running: bool) -> void:
+	var pose := DogSprite.Pose.RUN if running else (DogSprite.Pose.WAG if int(t * 0.7) % 2 == 0 else DogSprite.Pose.STAND)
+	var face_right := true if dog_state != "leave" else false              # runs off the left edge facing left
+	if dog_state == "dash":
+		face_right = cage_pos.x > dog_pos.x
+	DogSprite.draw(self, p + Vector2(0, 16), pose, t, face_right, 1.5)
+	if shield_ready and dog_state != "leave":
+		draw_arc(p + Vector2(0, -4), 24.0, 0.0, TAU, 28, Color(0.5, 0.9, 1.0, 0.45), 2.0)
+
+
 func _draw_cage(p: Vector2) -> void:
 	var wob := 0.5 + 0.5 * sin(t * 6.0)
 	draw_circle(p, CAGE_RADIUS + 8.0 + 4.0 * wob, Color(0.4, 0.9, 1.0, 0.2))
@@ -235,7 +308,7 @@ func _draw_cage(p: Vector2) -> void:
 
 
 func _draw() -> void:
-	var font := ThemeDB.fallback_font
+	var font := Game.ui_font
 	var shk := Vector2(rng.randf_range(-4, 4), rng.randf_range(-4, 4)) if shake > 0.0 else Vector2.ZERO
 	draw_set_transform(shk, 0.0, Vector2.ONE)
 	draw_rect(Rect2(Vector2.ZERO, Vector2(1152, 648)), Color(0.02, 0.02, 0.07))
@@ -264,8 +337,12 @@ func _draw() -> void:
 		if pulse >= 0.0:
 			var pr := 22.0 + 30.0 * (pulse / PULSE_TIME)
 			draw_arc(BOX.position + soul, pr, 0.0, TAU, 32, Color(1, 1, 0.6, 1.0 - pulse / PULSE_TIME), 3.0)
+	if dog_state != "none" and dog_state != "gone":
+		_draw_dog(BOX.position + dog_pos, dog_state == "dash" or dog_state == "leave")
 	_draw_glass(BOX.position + soul)
-	draw_rect(BOX, Color.WHITE, false, 4.0)
+	for bu in bursts:
+		Burst.draw(bu, self, font)
+	draw_rect(BOX, Color.WHITE.lerp(Color(0.45, 0.9, 1.0), box_glow), false, 4.0 + 4.0 * box_glow)
 
 	var y := BOX.end.y + 26
 	draw_string(font, Vector2(BOX.position.x, y), "INVESTIGATOR", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
@@ -278,10 +355,10 @@ func _draw() -> void:
 	draw_rect(Rect2(BOX.position.x + 150, y + 14, 250, 16), Color(0.15, 0.15, 0.15))
 	draw_rect(Rect2(BOX.position.x + 150, y + 14, 2.5 * meter, 16), Color(0.4, 0.9, 1.0))
 	draw_rect(Rect2(BOX.position.x + 150, y + 14, 250, 16), Color.WHITE, false, 2.0)
-	draw_string(font, Vector2(BOX.position.x, y + 56), "Move: WASD/Arrows   Pulse: SPACE over a glowing cage   Freed: %d / 8" % freed, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
+	draw_string(font, Vector2(BOX.position.x, y + 56), "Move: WASD/Arrows   Pulse: SPACE over a glowing cage   Freed: %d / 8%s" % [freed, ("   Dog helps left: %d" % (Game.DOG_HELPS - dog_helped)) if Game.pet_found and dog_helped < Game.DOG_HELPS else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
 	if state == "intro":
 		draw_string(font, Vector2(BOX.position.x, 636), "FINAL CONFRONTATION - press SPACE", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.3))
 	elif state == "won":
-		draw_string(font, Vector2(BOX.position.x - 60, 636), "THE SLEEPERS ARE FREE. Your brother takes your hand.  SPACE: play again", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.3, 1, 0.4))
+		draw_string(font, Vector2(BOX.position.x - 60, 636), "THE SLEEPERS ARE FREE.  SPACE: continue", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.3, 1, 0.4))
 	elif state == "lost":
-		draw_string(font, Vector2(BOX.position.x, 636), "The town closes in.  SPACE: try again", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.3, 0.3))
+		draw_string(font, Vector2(BOX.position.x, 636), "The town closes in.  SPACE: continue", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.3, 0.3))
