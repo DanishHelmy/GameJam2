@@ -18,6 +18,8 @@ const DOUGH_SLOW := 0.42    # speed multiplier while standing in sticky dough
 const BLADE_LEN := 62.0          # how far the open blades reach in front of the scissors
 const DOUGH_LIFE := 3.2     # dough dries up, shrinking and fading, this long after it lands
 const WHIRL_LIFE := 3.4
+const SPLASH_LIFE := 2.6    # a potion puddle shrinks and fades over this long
+const SPLASH_R := 62.0
 const WHIRL_GAP := 5.0      # seconds of calm after a whirlpool is gone before the next can appear
 
 ## The controllers feed these every frame: the glass position / velocity, and whether tracking attacks are "hard".
@@ -161,7 +163,7 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 				"start": line[0], "end": line[1], "speed": 700.0 * sp}]
 		"splash":      # doctor: chemical puddle
 			var sp_pos := (soul + Vector2(rng.randf_range(-60, 60), rng.randf_range(-60, 60))).clamp(Vector2(65, 65), SIZE - Vector2(65, 65))
-			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + 2.0, "pos": sp_pos}]
+			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + SPLASH_LIFE, "pos": sp_pos}]
 		"baton":       # constable: swing arc, then a heavy sweep
 			var pivots := [[Vector2(0, H / 2), 0.0], [Vector2(W, H / 2), PI], [Vector2(W / 2, 0), PI / 2], [Vector2(W / 2, H), -PI / 2]]
 			var pick: Array = pivots[rng.randi() % 4]
@@ -407,7 +409,7 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 			var tip2: Vector2 = (a["start"] as Vector2) + dir2 * minf(float(a["speed"]) * tt, ((a["end"] as Vector2) - (a["start"] as Vector2)).length())
 			return _seg_dist(p, tip2 - dir2 * 44.0, tip2) <= 5.0 + rad
 		"splash":
-			return p.distance_to(a["pos"]) <= 62.0 + rad
+			return p.distance_to(a["pos"]) <= SPLASH_R * splash_scale(a) + rad
 		"baton":
 			if tt > BATON_SWING + 0.10:
 				return false
@@ -492,6 +494,45 @@ static func _draw_baton(c: CanvasItem, pv: Vector2, ang: float) -> void:
 	for i in 5:
 		c.draw_line(Vector2(8 + i * 9, -5), Vector2(8 + i * 9, 5), Color(0.3, 0.3, 0.36), 1.5)
 	c.draw_rect(Rect2(54, -10, 5, 20), Color(0.75, 0.75, 0.8))                 # guard ring
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## 1.0 when the potion lands, shrinking to 0.3 as it dries up.
+static func splash_scale(a: Dictionary) -> float:
+	return 1.0 - 0.7 * clampf((float(a["t"]) - float(a["tele"])) / SPLASH_LIFE, 0.0, 1.0)
+
+
+static func _draw_syringe(c: CanvasItem, tip: Vector2, dir: Vector2) -> void:
+	c.draw_set_transform(tip, dir.angle(), Vector2.ONE)
+	c.draw_line(Vector2(-6, 0), Vector2(0, 0), Color("1b1220"), 5.0)                          # needle
+	c.draw_line(Vector2(-6, 0), Vector2(-1, 0), Color(0.88, 0.9, 0.96), 2.0)
+	c.draw_rect(Rect2(-12, -6, 8, 12), Color("1b1220"))                                        # hub
+	c.draw_rect(Rect2(-11, -4, 6, 8), Color(0.55, 0.6, 0.75))
+	c.draw_rect(Rect2(-46, -9, 36, 18), Color("1b1220"))                                       # barrel outline
+	c.draw_rect(Rect2(-44, -7, 32, 14), Color(0.85, 0.93, 1.0, 0.95))
+	c.draw_rect(Rect2(-44, -2, 26, 9), Color(0.7, 0.3, 0.95))                                  # purple medicine
+	c.draw_rect(Rect2(-44, -2, 26, 3), Color(0.85, 0.55, 1.0))
+	for i in 4:
+		c.draw_line(Vector2(-40 + i * 7, -7), Vector2(-40 + i * 7, -3), Color("1b1220"), 1.5)  # graduation marks
+	c.draw_rect(Rect2(-50, -12, 5, 24), Color("1b1220"))                                       # finger flange
+	c.draw_rect(Rect2(-49, -10, 3, 20), Color(0.9, 0.92, 1.0))
+	c.draw_line(Vector2(-50, 0), Vector2(-66, 0), Color("1b1220"), 6.0)                        # plunger rod
+	c.draw_line(Vector2(-50, 0), Vector2(-66, 0), Color(0.75, 0.78, 0.9), 3.0)
+	c.draw_rect(Rect2(-72, -9, 6, 18), Color("1b1220"))                                        # thumb pad
+	c.draw_rect(Rect2(-71, -7, 4, 14), Color(0.9, 0.92, 1.0))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _draw_flask(c: CanvasItem, p: Vector2, ang: float) -> void:
+	c.draw_set_transform(p, ang, Vector2.ONE)
+	c.draw_circle(Vector2(0, 6), 15.0, Color("1b1220"))
+	c.draw_rect(Rect2(-5, -14, 10, 14), Color("1b1220"))
+	c.draw_circle(Vector2(0, 6), 12.0, Color(0.75, 0.9, 1.0, 0.95))
+	c.draw_circle(Vector2(0, 9), 10.0, Color(0.65, 0.25, 0.9))
+	c.draw_rect(Rect2(-3, -12, 6, 11), Color(0.75, 0.9, 1.0))
+	c.draw_rect(Rect2(-6, -18, 12, 6), Color("1b1220"))
+	c.draw_rect(Rect2(-4, -17, 8, 4), Color(0.7, 0.5, 0.3))
+	c.draw_circle(Vector2(-5, 3), 3.0, Color(1, 1, 1, 0.7))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -765,23 +806,29 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 			var en: Vector2 = a["end"]
 			var dir3 := (en - st).normalized()
 			if warn:
-				c.draw_line(o + st, o + en, Color(0.4, 1, 0.6, 0.15 + 0.25 * fl), 18.0)
-				c.draw_line(o + st, o + en, Color(0.4, 1, 0.6, 0.4 + 0.3 * fl), 2.0)
+				c.draw_line(o + st, o + en, Color(0.7, 0.35, 1.0, 0.15 + 0.25 * fl), 18.0)
+				c.draw_line(o + st, o + en, Color(0.75, 0.45, 1.0, 0.4 + 0.3 * fl), 2.0)
 			else:
 				var tip3: Vector2 = st + dir3 * minf(float(a["speed"]) * tt, (en - st).length())
-				var back3 := tip3 - dir3 * 44.0
-				c.draw_line(o + back3, o + tip3, Color(0.85, 0.9, 0.95), 6.0)
-				c.draw_line(o + back3, o + back3.lerp(tip3, 0.5), Color(0.4, 1, 0.6), 4.0)
-				c.draw_circle(o + tip3, 4.0, Color(1, 1, 1))
+				_draw_syringe(c, o + tip3, dir3)
 		"splash":
 			var pos: Vector2 = o + (a["pos"] as Vector2)
 			if warn:
-				c.draw_circle(pos, 62.0 * (t / tele), Color(0.4, 1, 0.4, 0.25))
-				c.draw_arc(pos, 62.0, 0.0, TAU, 32, Color(0.4, 1, 0.4, fl + 0.2), 2.0)
+				c.draw_circle(pos, SPLASH_R * (t / tele), Color(0.65, 0.3, 0.95, 0.25))
+				c.draw_arc(pos, SPLASH_R, 0.0, TAU, 32, Color(0.75, 0.45, 1.0, fl + 0.2), 2.0)
+				var kf := clampf(t / tele, 0.0, 1.0)                       # a flask arcs in and lands on the marker
+				var fp := pos + Vector2(0, -(1.0 - kf) * (1.0 - kf) * 300.0 - 4.0)
+				_draw_flask(c, fp, (1.0 - kf) * 7.0)
 			else:
-				c.draw_circle(pos, 62.0, Color(0.4, 1, 0.4, 0.55))
-				for i in 5:
-					c.draw_circle(pos + Vector2(cos(i * 1.9) * 30.0, sin(i * 2.3 + tt * 3.0) * 22.0), 5.0, Color(0.8, 1, 0.8, 0.8))
+				var sc := splash_scale(a)
+				var fade := clampf(1.0 - (tt / SPLASH_LIFE - 0.4) / 0.6, 0.0, 1.0)
+				var rr := SPLASH_R * sc
+				c.draw_circle(pos, rr + 3.0, Color(0.2, 0.08, 0.3, fade))
+				c.draw_circle(pos, rr, Color(0.6, 0.25, 0.9, 0.7 * fade))
+				c.draw_circle(pos + Vector2(-rr * 0.25, -rr * 0.2), rr * 0.45, Color(0.8, 0.55, 1.0, 0.45 * fade))
+				for i in 5:                                                # bubbles
+					var bph := fposmod(tt * 0.8 + i * 0.21, 1.0)
+					c.draw_circle(pos + Vector2(cos(i * 1.9) * rr * 0.5, sin(i * 2.3) * rr * 0.4 - bph * 8.0), (2.0 + 4.0 * bph) * sc, Color(0.9, 0.75, 1.0, (1.0 - bph) * fade))
 		"baton":
 			var pv: Vector2 = o + (a["pivot"] as Vector2)
 			var cc: float = a["c"]
