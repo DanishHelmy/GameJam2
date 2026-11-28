@@ -242,8 +242,6 @@ func constable() -> void:
 	var img := newimg()
 	limb(img, 11, 31, 10, 38)
 	limb(img, 33, 31, 34, 38)
-	limb(img, 8, 15, 2, 19)
-	limb(img, 37, 15, 41, 20)
 	var pts: Array = []
 	for i in 10:
 		var ang := -PI / 2.0 + i * PI / 5.0
@@ -259,8 +257,14 @@ func constable() -> void:
 	rect(img, 14, 15, 16, 1, Color("0e1428"))
 	rect(img, 20, 8, 4, 4, Color("ffd23a"))
 	px(img, 21, 9, Color("fff3a0"))
-	line(img, 41, 22, 42, 32, Color("2b2b3a"), 2)
-	px(img, 42, 26, Color("6a6a88"))
+	# arms are drawn over the star so they show: left arm hangs, right arm holds up a police baton
+	limb(img, 6, 20, 1, 26)
+	limb(img, 36, 20, 41, 26)
+	rect(img, 40, 10, 4, 15, Color("0c0f1c"))        # the baton: dark club, outlined
+	rect(img, 41, 11, 2, 13, Color("2a3566"))
+	rect(img, 41, 15, 2, 2, Color("e8ecff"))         # reflective band
+	rect(img, 41, 20, 2, 2, Color("e8ecff"))
+	rect(img, 39, 24, 5, 2, Color("c9ccd8"))         # grip ring
 	save(img, "constable")
 
 

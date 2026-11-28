@@ -81,6 +81,7 @@ var menu_npc := ""
 var menu_labels: Array = []
 var menu_keys_down := {}
 const DogSprite := preload("res://scripts/dog_sprite.gd")
+const Barks := preload("res://scripts/barks.gd")
 ## Which sprite (assets/art/shape_<name>.png) each fighter uses.
 const SHAPE_OF := {
 	"Madame Clothilde": "tailor", "Cinder": "blacksmith", "Fifi": "fifi", "Mayor Sterling": "mayor",
@@ -322,10 +323,7 @@ func _build_map() -> void:
 	_road(Vector2i(17, 31), Vector2i(29, 31))        # baker -> the south road
 	_road(Vector2i(34, 17), Vector2i(47, 17))        # east: plaza -> the blacksmith
 	_road(Vector2i(44, 17), Vector2i(44, 16))        # up to the forge door
-	_road(Vector2i(40, 17), Vector2i(40, 24))        # down from the east road to the tile in front of the clinic's door
 	_road(Vector2i(30, 32), Vector2i(44, 32))        # the lower east road, running in FRONT of the twins' house
-	_road(Vector2i(44, 24), Vector2i(44, 32))        # a link up the east side, past the clinic
-	_road(Vector2i(40, 24), Vector2i(44, 24))        # the lane along the front of the clinic
 	_fill(29, 36, 2, 7, "k")       # the pier (runs out into the water, so you can stand right beside the fisherman's boat)
 	# Buildings. The base of each is blocked; the door row is left free so you can walk up to the door.
 	for h in HOUSES:
@@ -556,7 +554,7 @@ func _update_dog_bark(delta: float) -> void:
 	if Game.pet_found:
 		return
 	var near := ppos.distance_to(_center(Game.PET_CELL)) < DOG_NEAR
-	if near and (not dog_was_near or bark_cooldown <= 0.0):
+	if near and not dog_was_near:               # once, as you come into range
 		Sfx.play("bark")
 		bark_cooldown = 3.2
 	dog_was_near = near
@@ -651,6 +649,9 @@ func _interact(c: Vector2i) -> void:
 func _interrogate(npc: String) -> void:
 	if Game.cracked.has(npc):
 		_say("\"I've told you everything. Please. Go to the tower.\"", npc)
+		return
+	if Game.locked_npc == npc:
+		_say("\"I already told you where to go. Talk to somebody else first, then we'll see.\"", npc)
 		return
 	_open_menu(npc)
 
@@ -799,6 +800,7 @@ func _menu_input(space_pressed: bool) -> void:
 		menu_open = false
 		text.add_theme_color_override("default_color", Color.WHITE)
 		Game.attempts[menu_npc] = Game.attempts.get(menu_npc, 0) + 1
+		Game.locked_npc = ""            # questioning anyone lifts the lockout on whoever beat you
 		Game.pending_npc = menu_npc
 		Game.pending_mode = menu_mode
 		Game.player_cell = cell
@@ -823,7 +825,8 @@ func _finish_interrogation() -> void:
 		if Game.all_cracked():
 			msg += "\n\nThe bell tolls. Every townsperson walks toward the CLOCKTOWER, humming in unison. Follow them."
 	else:
-		msg = "\"I've said all I'm going to say.\" (%s clams up. You can try again.)" % Game.display_name(npc)
+		Game.locked_npc = npc
+		msg = "\"%s\"\n\n(%s beat you. Question somebody else before you try again.)" % [Barks.defeat_for(npc), Game.display_name(npc)]
 	_say(msg, npc)
 	_refresh_hud()
 
@@ -995,6 +998,12 @@ func _draw() -> void:
 		face_right = (ppos.x > pet_pos.x + 1.0) if pet_moving else (ppos.x > pet_pos.x)
 	var dfeet := dp + Vector2(0, 18)
 	items.append({"y": dfeet.y, "f": func(): DogSprite.draw(self, dfeet, dpose, t, face_right, 2.0)})
+	if ppos.distance_to(dp) < 170.0:
+		overlay_calls.append(func(c):
+			var np: Vector2 = dp + Vector2(-150, -62 - (66.0 if (not Game.pet_found) else 0.0))
+			Game.draw_bold(c, np, "Rufus", 300.0, 22)
+			c.draw_string_outline(font, np + Vector2(0, 20), "The Dog", HORIZONTAL_ALIGNMENT_CENTER, 300.0, 15, 5, Color("1b1220"))
+			c.draw_string(font, np + Vector2(0, 20), "The Dog", HORIZONTAL_ALIGNMENT_CENTER, 300.0, 15, Color(1, 1, 1, 0.9)))
 	if not Game.pet_found and ppos.distance_to(dp) < DOG_NEAR:
 		var bob2 := sin(t * 5.0) * 3.0
 		var near_text := "Press SPACE" if Game.has_dog_treat else "Woof!"

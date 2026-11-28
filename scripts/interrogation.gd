@@ -90,6 +90,7 @@ func _ready() -> void:
 	else:
 		speakers = [npc]
 		kinds = Barks.kinds_for(npc)
+	Atk.hard = mode_id == "confront"
 	_next_line()
 	if twins:
 		_next_line()            # the second call fills Gigi's bubble, so both twins are talking from the start
@@ -197,7 +198,10 @@ func _process(delta: float) -> void:
 			- float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
 		float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 			- float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
-	soul += dir.normalized() * SPEED * delta
+	var vel_now := dir.normalized() * SPEED * Atk.slow(attacks, soul)
+	soul += (vel_now + Atk.pull(attacks, soul)) * delta
+	Atk.cur_soul = soul
+	Atk.cur_vel = vel_now
 	soul = soul.clamp(Vector2(GLASS_RADIUS, GLASS_RADIUS), BOX.size - Vector2(GLASS_RADIUS, GLASS_RADIUS))
 
 	if space_pressed and pulse_cd <= 0.0:
@@ -243,7 +247,7 @@ func _process(delta: float) -> void:
 						state = "lost"
 						Sfx.stop_music()
 						Sfx.play("fail")
-						_say_now("...")
+						_say_defeat()
 				break
 
 	_update_node(delta)
@@ -264,8 +268,21 @@ func _process(delta: float) -> void:
 		state = "lost"
 		Sfx.stop_music()
 		Sfx.play("fail")
-		_say_now("Time's up. We're done here.")
+		_say_defeat()
 	queue_redraw()
+
+
+func _say_defeat() -> void:
+	_say_now(Barks.defeat_for(npc))
+	if twins:
+		for i in 2:
+			tline[i] = Barks.defeat_for(speakers[i])
+			tline_t[i] = 0.0
+			tmood[i] = "grin"
+			tmood_t[i] = 99.0
+	else:
+		smood = "grin"
+		smood_t = 99.0
 
 
 func _fish_alive() -> bool:
@@ -407,7 +424,7 @@ func _draw_speaker(font: Font, name: String, cx: float, col: Color, talking: boo
 	# The twins share a title but each has their own name; everyone else uses the display table.
 	var twin := name == "Fifi" or name == "Gigi"
 	var label := name if twin else (Game.display_name(name) if Game.NPCS.has(name) else name)
-	var title := "The Poodle Twins" if twin else (Game.display_title(name) if Game.NPCS.has(name) else "")
+	var title := "The Twins" if twin else (Game.display_title(name) if Game.NPCS.has(name) else "")
 	Game.draw_bold(self, Vector2(cx - 90, 192.0), label, 180.0, 20)
 	draw_string(font, Vector2(cx - 90, 210.0), title, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 13, Color(1, 1, 1, 0.75))
 
@@ -463,10 +480,16 @@ func _draw() -> void:
 		_draw_twin_bubbles(font)
 	else:
 		var shown := mini(line.length(), int(line_t * 38.0))
-		var bw := 360.0
+		var ending := state != "playing"
+		var bw := 250.0 if ending else 360.0               # win / lose lines get a smaller box
 		var bx := 576.0 + (130.0 if n == 1 else 190.0)
-		var bub := Rect2(bx, 40, bw, 96)
-		draw_rect(bub, Color.WHITE)
+		var bub := Rect2(bx, 40, bw, 76.0 if ending else 96.0)
+		var bedge := Color.WHITE
+		if smood == "grin" and not ending:
+			bedge = Color(1.0, 0.3, 0.35)                  # red when they hit you
+		elif smood == "worried" and not ending:
+			bedge = Color(0.45, 0.75, 1.0)                 # blue when you get a Truth Node
+		draw_rect(bub, bedge)
 		draw_rect(bub.grow(-4), Color.BLACK)
 		draw_colored_polygon(PackedVector2Array([Vector2(bx, 80), Vector2(bx - 26, 96), Vector2(bx, 104)]), Color.WHITE)
 		draw_multiline_string(font, Vector2(bx + 14, 68), "* " + line.substr(0, shown), HORIZONTAL_ALIGNMENT_LEFT, bw - 28, 18, 3, Color.WHITE)

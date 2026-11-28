@@ -7,13 +7,13 @@ extends RefCounted
 const KINDS := {
 	"Madame Clothilde": ["scissor"],
 	"Cinder": ["hammer"],
-	"Fifi": ["rocks"],
-	"Gigi": ["rocks"],
-	"Mayor Sterling": ["money"],
+	"Fifi": ["rocks", "sprint"],
+	"Gigi": ["rocks", "sprint"],
+	"Mayor Sterling": ["coin", "money"],
 	"Dr. Aris": ["syringe", "splash"],
 	"Constable O'Malley": ["baton"],
-	"Fisherman": ["fish"],
-	"Baker Barnaby": ["pin"],
+	"Fisherman": ["fish", "whirl"],
+	"Baker Barnaby": ["pin", "dough"],
 	"Barnaby": ["sweep"], "Barnaby Jr.": ["sweep"], "Bart": ["sweep"], "Mrs. Gable": ["sweep"],
 	"Gideon": ["rain"], "Nico": ["rain"], "Grimsby": ["slash"],
 }
@@ -80,6 +80,24 @@ const VICTORY := {
 	"Dr. Aris": "Fascinating persistence. You're getting closer to the quietest part of Stillwater.",
 	"Fisherman": "Plenty of things get dragged under around here—and none of 'em stay buried forever.",
 }
+
+
+## What each character says when they beat you (you run out of HP or time).
+const DEFEAT := {
+	"Mayor Sterling": "Another satisfied constituent. Do shut the door on your way out.",
+	"Fifi": "Told you! We saw NOTHING. Go home, investigator!",
+	"Gigi": "Told you! We saw NOTHING. Go home, investigator!",
+	"Baker Barnaby": "Hush now, dear. Have a roll and forget all this.",
+	"Madame Clothilde": "A little snip here, a little hem there. You'll forget by morning, darling.",
+	"Cinder": "The forge doesn't waste heat on the stubborn. Come back when you're ready.",
+	"Constable O'Malley": "That's one citation for obstructing procedure. Move along.",
+	"Dr. Aris": "Rest now. It's only a little sedative. We'll talk when you're calmer.",
+	"Fisherman": "Told you, friend. The water keeps what it keeps.",
+}
+
+
+static func defeat_for(npc: String) -> String:
+	return DEFEAT.get(npc, "You'll get nothing from me.")
 
 
 static func victory_for(npc: String) -> String:

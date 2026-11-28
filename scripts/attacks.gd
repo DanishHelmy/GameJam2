@@ -13,6 +13,35 @@ const FISH_HOPS := 4        # how many times a fish flops to a new spot
 const FISH_HOP := 0.85      # seconds per flop
 const FISH_AIR := 0.55      # airborne part of a flop
 const FISH_REST := 0.6      # settle time after the first landing before it starts flopping
+const WHIRL_PULL := 80.0    # px/s the whirlpool drags the glass toward the centre
+const DOUGH_SLOW := 0.42    # speed multiplier while standing in sticky dough
+const BLADE_LEN := 330.0
+
+## The controllers feed these every frame: the glass position / velocity, and whether tracking attacks are "hard".
+static var cur_soul := Vector2(200, 145)
+static var cur_vel := Vector2.ZERO
+static var hard := false
+
+
+## Total drag on the glass from active whirlpools (px/s).
+static func pull(attacks: Array, soul: Vector2) -> Vector2:
+	var v := Vector2.ZERO
+	for a in attacks:
+		if a["kind"] == "whirl" and a["t"] >= a["tele"]:
+			var to: Vector2 = (a["pos"] as Vector2) - soul
+			if to.length() > 4.0:
+				v += to.normalized() * WHIRL_PULL
+	return v
+
+
+## Movement multiplier from sticky dough patches under the glass.
+static func slow(attacks: Array, soul: Vector2) -> float:
+	for a in attacks:
+		if a["kind"] == "dough" and a["t"] >= a["tele"]:
+			for d in a["patches"]:
+				if soul.distance_to(d["pos"]) <= float(d["r"]):
+					return DOUGH_SLOW
+	return 1.0
 
 
 static func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
@@ -58,15 +87,28 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 	var W := SIZE.x
 	var H := SIZE.y
 	match kind:
-		"scissor":     # tailor: laser guide line at any angle, then a fast snip along it
-			var aim := rng.randf() < 0.7
-			var q := (soul + Vector2(rng.randf_range(-25, 25), rng.randf_range(-25, 25))) if aim else Vector2(rng.randf_range(20, W - 20), rng.randf_range(20, H - 20))
-			var ends := _line_through(q.clamp(Vector2(15, 15), SIZE - Vector2(15, 15)), _pick_angle(rng))
-			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + 0.45, "dur": 0.3, "p0": ends[0], "p1": ends[1]}]
-		"hammer":      # blacksmith: ground marker, slam, shockwave
-			var pos := (soul + Vector2(rng.randf_range(-55, 55), rng.randf_range(-55, 55))).clamp(Vector2(60, 60), SIZE - Vector2(60, 60))
+		"scissor":     # tailor: pairs of shears launched from opposite edges; the open blades snap shut
+			var pairs := []
+			var horizontal := rng.randf() < 0.5
+			for side in 2:
+				var piv: Vector2
+				var tgt := (soul + Vector2(rng.randf_range(-70, 70), rng.randf_range(-70, 70))).clamp(Vector2(30, 30), SIZE - Vector2(30, 30))
+				if horizontal:
+					piv = Vector2(-14.0 if side == 0 else W + 14.0, rng.randf_range(40, H - 40))
+				else:
+					piv = Vector2(rng.randf_range(40, W - 40), -14.0 if side == 0 else H + 14.0)
+				pairs.append({"piv": piv, "aim": (tgt - piv).angle(), "open": deg_to_rad(rng.randf_range(24, 34))})
+			return [{"kind": kind, "t": 0.0, "tele": 0.95 * tl, "life": 0.95 * tl + 0.55 + 0.3, "pairs": pairs}]
+		"hammer":      # blacksmith: markers lock on one after another, then a hammer smacks each one
+			var out := []
+			var hn := mini(3, 1 + (extra + 1) / 2)
 			var drop := clampf(1.9 / sp, 1.05, 2.4)       # slow drop on easy, much faster on hard
-			return [{"kind": kind, "t": 0.0, "tele": drop * tl, "life": drop * tl + 0.8, "pos": pos}]
+			var base := (soul + Vector2(rng.randf_range(-45, 45), rng.randf_range(-45, 45)))
+			for i in hn:
+				var pos := (base if i == 0 else (soul + Vector2(rng.randf_range(-95, 95), rng.randf_range(-95, 95)))).clamp(Vector2(60, 60), SIZE - Vector2(60, 60))
+				var tt0 := drop * tl + i * 0.55
+				out.append({"kind": kind, "t": 0.0, "tele": tt0, "life": tt0 + 0.8, "pos": pos})
+			return out
 		"rocks":       # twins: stones from opposite sides
 			var ya := rng.randf_range(30, H - 30)
 			var yb := rng.randf_range(30, H - 30)
@@ -79,16 +121,16 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 				{"p": top, "v": (soul - top + Vector2(rng.randf_range(-40, 40), 0)).normalized() * 230.0 * sp}]
 			return [{"kind": kind, "t": 0.0, "tele": 0.45 * tl, "life": 0.45 * tl + 3.2, "rocks": rocks}]
 		"money":       # mayor: bills thrown in a boomerang loop that returns to him. Harder = more bills.
-			var nb := mini(4, 2 + extra)
+			var nb := mini(3, 1 + (extra + 1) / 2)
 			var bills := []
 			var org := Vector2(rng.randf_range(70, W - 70), -22.0)
 			for i in nb:
 				var spread := 20.0 + 30.0 * i
 				var tg := (soul + Vector2(rng.randf_range(-spread, spread), rng.randf_range(-spread, spread))).clamp(Vector2(40, 40), SIZE - Vector2(40, 40))
-				bills.append({"O": org, "T": tg, "side": 1.0 if rng.randf() < 0.5 else -1.0, "delay": 0.45 * i,
-					"dur": 2.0 / sp, "p": Vector2(-999, -999), "on": false})
+				bills.append({"O": org, "T": tg, "side": 1.0 if rng.randf() < 0.5 else -1.0, "delay": 0.7 * i,
+					"dur": 2.7 / sp, "p": Vector2(-999, -999), "on": false})
 			var mt := 0.7 * tl
-			return [{"kind": kind, "t": 0.0, "tele": mt, "life": mt + 0.45 * (nb - 1) + 2.0 / sp + 0.15, "bills": bills}]
+			return [{"kind": kind, "t": 0.0, "tele": mt, "life": mt + 0.7 * (nb - 1) + 2.7 / sp + 0.15, "bills": bills}]
 		"syringe":     # doctor: needle thrust along a marked lane, straight or diagonal
 			var q2 := (soul + Vector2(rng.randf_range(-20, 20), rng.randf_range(-20, 20))).clamp(Vector2(20, 20), SIZE - Vector2(20, 20))
 			var line := _line_through(q2, _pick_angle(rng))
@@ -108,7 +150,9 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 			var fish := []
 			for i in n:
 				var spread := 55.0 + 35.0 * i
-				var fp := (soul + Vector2(rng.randf_range(-spread, spread), rng.randf_range(-spread, spread))).clamp(Vector2(45, 45), SIZE - Vector2(45, 45))
+				var aimp := soul + (cur_vel * 0.55 if hard else Vector2.ZERO)      # HARD: lands where you are heading
+				var jit := spread * (0.35 if hard else 1.0)
+				var fp := (aimp + Vector2(rng.randf_range(-jit, jit), rng.randf_range(-jit, jit))).clamp(Vector2(45, 45), SIZE - Vector2(45, 45))
 				var hops := []
 				var prev := fp
 				for h in FISH_HOPS:
@@ -124,9 +168,54 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 							break
 					hops.append(dest)
 					prev = dest
-				fish.append({"pos": fp, "hops": hops})
+				fish.append({"pos": fp, "hops": hops, "done": 0})
 			var ft0 := 0.8 * tl
-			return [{"kind": kind, "t": 0.0, "tele": ft0, "life": ft0 + 0.3 * (n - 1) + FISH_REST + FISH_HOPS * FISH_HOP + 0.1, "fish": fish}]
+			return [{"kind": kind, "t": 0.0, "tele": ft0, "life": ft0 + 0.3 * (n - 1) + FISH_REST + FISH_HOPS * FISH_HOP + 0.1, "fish": fish, "hard": hard}]
+		"sprint":      # twins: both bolt across on overlapping lanes
+			var runners := []
+			var gap := rng.randf_range(34, 52)
+			if rng.randf() < 0.6:
+				var ly := clampf(soul.y + rng.randf_range(-30, 30), 50, H - 90)
+				runners.append({"horiz": true, "lane": ly, "dir": 1.0, "delay": 0.0, "suit": "heart"})
+				runners.append({"horiz": true, "lane": ly + gap, "dir": -1.0, "delay": 0.3, "suit": "spade"})
+			else:
+				var lx := clampf(soul.x + rng.randf_range(-30, 30), 50, W - 50)
+				var ly2 := clampf(soul.y + rng.randf_range(-30, 30), 50, H - 50)
+				runners.append({"horiz": true, "lane": ly2, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "delay": 0.0, "suit": "heart"})
+				runners.append({"horiz": false, "lane": lx, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "delay": 0.3, "suit": "spade"})
+			var spd3 := 560.0 * sp
+			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + 0.3 + (W + 140.0) / spd3 + 0.15, "runners": runners, "speed": spd3}]
+		"coin":        # mayor: coins skip along straight lines, only dangerous where they land
+			var coins := []
+			var cn := mini(3, 1 + extra / 2)
+			var cspd := 230.0 * sp
+			for i in cn:
+				var horiz2 := rng.randf() < 0.5
+				var tg2 := (soul + Vector2(rng.randf_range(-60, 60), rng.randf_range(-60, 60))).clamp(Vector2(30, 30), SIZE - Vector2(30, 30))
+				var st2: Vector2
+				var dv: Vector2
+				if horiz2:
+					var l2 := rng.randf() < 0.5
+					st2 = Vector2(-30.0 if l2 else W + 30.0, tg2.y)
+					dv = Vector2(1.0 if l2 else -1.0, rng.randf_range(-0.25, 0.25)).normalized()
+				else:
+					var t2 := rng.randf() < 0.5
+					st2 = Vector2(tg2.x, -30.0 if t2 else H + 30.0)
+					dv = Vector2(rng.randf_range(-0.25, 0.25), 1.0 if t2 else -1.0).normalized()
+				coins.append({"p0": st2, "dir": dv, "delay": 0.4 * i})
+			return [{"kind": kind, "t": 0.0, "tele": 0.8 * tl, "life": 0.8 * tl + 0.4 * cn + (W + 80.0) / cspd + 0.4, "coins": coins, "speed": cspd, "period": 0.52}]
+		"dough":       # baker: sticky patches slow you down
+			var patches := []
+			var dn := mini(4, 2 + extra)
+			for i in dn:
+				var dp := (soul + Vector2(rng.randf_range(-110, 110), rng.randf_range(-90, 90))).clamp(Vector2(55, 55), SIZE - Vector2(55, 55))
+				if i == 0:
+					dp = (soul + Vector2(rng.randf_range(-35, 35), rng.randf_range(-35, 35))).clamp(Vector2(55, 55), SIZE - Vector2(55, 55))
+				patches.append({"pos": dp, "r": rng.randf_range(42, 58)})
+			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + 6.0, "patches": patches}]
+		"whirl":       # fisherman: a whirlpool drags you to the middle while debris circles it
+			return [{"kind": kind, "t": 0.0, "tele": 0.9 * tl, "life": 0.9 * tl + 5.0, "pos": SIZE / 2.0 + Vector2(rng.randf_range(-40, 40), rng.randf_range(-30, 30)),
+				"dir": 1.0 if rng.randf() < 0.5 else -1.0}]
 		"pin":         # baker: a rolling pin rolls through the box along a marked lane
 			var horiz := rng.randf() < 0.5
 			var lane := clampf((soul.y if horiz else soul.x) + rng.randf_range(-30, 30), 50, (H if horiz else W) - 50)
@@ -191,6 +280,20 @@ static func update(a: Dictionary, delta: float, rng: RandomNumberGenerator) -> v
 				b["p"] = _boom(b, tt)
 		"rect":
 			a["pos"] += a["vel"] * delta
+		"fish":
+			if a.get("hard", false):                  # HARD: each flop heads for where you are (and where you're going)
+				var fl2: Array = a["fish"]
+				for i in fl2.size():
+					var hh := tt - i * 0.3 - FISH_REST
+					if hh < 0.0:
+						continue
+					var idx := int(hh / FISH_HOP)
+					var f2: Dictionary = fl2[i]
+					var hl2: Array = f2["hops"]
+					while int(f2["done"]) <= idx and int(f2["done"]) < hl2.size():
+						var j := int(f2["done"])
+						hl2[j] = (cur_soul + cur_vel * 0.45).clamp(Vector2(40, 40), SIZE - Vector2(40, 40))
+						f2["done"] = j + 1
 
 
 static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
@@ -201,12 +304,41 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 	var tt := t - tele
 	match a["kind"]:
 		"scissor":
-			return tt <= float(a["dur"]) and _seg_dist(p, a["p0"], a["p1"]) <= 7.0 + rad
+			if tt > 0.55 + 0.12:
+				return false
+			for pr in a["pairs"]:
+				var o := _scissor_open(pr, tt)
+				for sgn: float in [-1.0, 1.0]:
+					var tip: Vector2 = (pr["piv"] as Vector2) + Vector2.from_angle(float(pr["aim"]) + sgn * o) * BLADE_LEN
+					if _seg_dist(p, pr["piv"], tip) <= 5.0 + rad:
+						return true
+			return false
 		"hammer":
 			var d := p.distance_to(a["pos"])
 			if tt <= 0.15:
 				return d <= HAMMER_R + rad
 			return tt <= 0.75 and absf(d - (HAMMER_R + (tt - 0.15) / 0.6 * HAMMER_WAVE)) <= 7.0 + rad
+		"sprint":
+			for r in a["runners"]:
+				var rp := _runner_pos(a, r, tt)
+				if p.distance_to(rp) <= 17.0 + rad:
+					return true
+		"coin":
+			for c in a["coins"]:
+				var ct := tt - float(c["delay"])
+				if ct < 0.0:
+					continue
+				var ph: float = fposmod(ct, float(a["period"])) / float(a["period"])
+				if ph < 0.2 and p.distance_to(_coin_pos(a, c, ct)) <= 17.0 + rad:
+					return true
+		"whirl":
+			var wc: Vector2 = a["pos"]
+			if p.distance_to(wc) <= 20.0 + rad:
+				return true
+			for i in 3:
+				var ang := float(a["dir"]) * tt * 2.6 + i * TAU / 3.0
+				if p.distance_to(wc + Vector2.from_angle(ang) * 78.0) <= 12.0 + rad:
+					return true
 		"rocks":
 			for r in a["rocks"]:
 				if p.distance_to(r["p"]) <= 9.0 + rad:
@@ -263,6 +395,88 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 			var rect := Rect2(a["pos"], a["size"])
 			return p.distance_to(p.clamp(rect.position, rect.end)) <= rad
 	return false
+
+
+## How far a pair of shears is open at time tt after the strike starts: wide, then snapping shut.
+static func _scissor_open(pr: Dictionary, tt: float) -> float:
+	var k := clampf(tt / 0.55, 0.0, 1.0)
+	return float(pr["open"]) * (1.0 - k * k)
+
+
+static func _runner_pos(a: Dictionary, r: Dictionary, tt: float) -> Vector2:
+	var d := float(a["speed"]) * maxf(0.0, tt - float(r["delay"]))
+	var dr: float = r["dir"]
+	var ln: float = r["lane"]
+	if r["horiz"]:
+		return Vector2((-60.0 + d) if dr > 0.0 else (SIZE.x + 60.0 - d), ln)
+	return Vector2(ln, (-60.0 + d) if dr > 0.0 else (SIZE.y + 60.0 - d))
+
+
+static func _coin_pos(a: Dictionary, c: Dictionary, ct: float) -> Vector2:
+	return (c["p0"] as Vector2) + (c["dir"] as Vector2) * float(a["speed"]) * ct
+
+
+static func _splash(c: CanvasItem, pos: Vector2, k: float) -> void:
+	k = clampf(k, 0.0, 1.0)
+	for i in 10:
+		var ang := i * TAU / 10.0 + 0.3
+		var r := 10.0 + k * 38.0
+		var up := sin(PI * k) * 16.0
+		var q := pos + Vector2(cos(ang) * r, sin(ang) * r * 0.5 - up)
+		c.draw_circle(q, 5.0 * (1.0 - k) + 1.5, Color(0.7, 0.92, 1.0, 1.0 - k))
+	c.draw_arc(pos, 14.0 + k * 40.0, 0.0, TAU, 30, Color(0.8, 0.95, 1.0, 1.0 - k), 3.0)
+
+
+static func _draw_rock(c: CanvasItem, p: Vector2, ang: float) -> void:
+	c.draw_set_transform(p, ang, Vector2.ONE)
+	var pts := PackedVector2Array([Vector2(-11, -3), Vector2(-6, -10), Vector2(3, -11), Vector2(11, -4), Vector2(10, 6), Vector2(2, 11), Vector2(-8, 9)])
+	var big := PackedVector2Array()
+	for v in pts:
+		big.append(v * 1.18)
+	c.draw_colored_polygon(big, Color("2b2030"))
+	c.draw_colored_polygon(pts, Color(0.58, 0.55, 0.52))
+	c.draw_colored_polygon(PackedVector2Array([Vector2(-6, -8), Vector2(3, -9), Vector2(6, -3), Vector2(-4, -2)]), Color(0.76, 0.73, 0.68))
+	c.draw_line(Vector2(0, -1), Vector2(4, 7), Color(0.38, 0.35, 0.34), 2.0)
+	c.draw_circle(Vector2(-5, 5), 2.0, Color(0.42, 0.4, 0.38))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _draw_baton(c: CanvasItem, pv: Vector2, ang: float) -> void:
+	c.draw_set_transform(pv, ang, Vector2.ONE)
+	c.draw_rect(Rect2(0, -9, BATON_REACH + 6, 18), Color("1b1220"))            # outline
+	c.draw_rect(Rect2(4, -6, BATON_REACH - 4, 12), Color(0.12, 0.14, 0.3))     # dark blue club
+	c.draw_rect(Rect2(4, -6, BATON_REACH - 4, 4), Color(0.25, 0.3, 0.6))
+	for i in 3:
+		c.draw_rect(Rect2(BATON_REACH - 60.0 + i * 18.0, -6, 7, 12), Color(0.95, 0.95, 1.0))   # reflective stripes
+	c.draw_rect(Rect2(0, -7, 54, 14), Color("1b1220"))                         # the grip
+	c.draw_rect(Rect2(2, -5, 50, 10), Color(0.08, 0.08, 0.1))
+	for i in 5:
+		c.draw_line(Vector2(8 + i * 9, -5), Vector2(8 + i * 9, 5), Color(0.3, 0.3, 0.36), 1.5)
+	c.draw_rect(Rect2(54, -10, 5, 20), Color(0.75, 0.75, 0.8))                 # guard ring
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _draw_hammer(c: CanvasItem, g: Vector2, ang: float) -> void:
+	c.draw_set_transform(g, ang, Vector2.ONE)
+	c.draw_rect(Rect2(-4, -7, 118, 14), Color("1b1220"))
+	c.draw_rect(Rect2(0, -4, 112, 8), Color(0.55, 0.36, 0.2))                  # wooden handle
+	c.draw_rect(Rect2(98, -30, 44, 60), Color("1b1220"))
+	c.draw_rect(Rect2(101, -27, 38, 54), Color(0.55, 0.58, 0.66))              # iron head
+	c.draw_rect(Rect2(101, -27, 12, 54), Color(0.78, 0.8, 0.88))
+	c.draw_rect(Rect2(126, -27, 13, 54), Color(0.38, 0.4, 0.48))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _draw_suit(c: CanvasItem, p: Vector2, suit: String) -> void:
+	if suit == "heart":
+		c.draw_circle(p + Vector2(-4, -3), 5.0, Color(0.95, 0.2, 0.3))
+		c.draw_circle(p + Vector2(4, -3), 5.0, Color(0.95, 0.2, 0.3))
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -1), p + Vector2(9, -1), p + Vector2(0, 10)]), Color(0.95, 0.2, 0.3))
+	else:
+		c.draw_circle(p + Vector2(-4, 3), 5.0, Color(0.15, 0.12, 0.25))
+		c.draw_circle(p + Vector2(4, 3), 5.0, Color(0.15, 0.12, 0.25))
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(-9, 1), p + Vector2(9, 1), p + Vector2(0, -10)]), Color(0.15, 0.12, 0.25))
+		c.draw_rect(Rect2(p + Vector2(-2, 4), Vector2(4, 7)), Color(0.15, 0.12, 0.25))
 
 
 ## Boomerang path: a loop from O out through T and back to O.
@@ -326,26 +540,137 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 	var fl := _flash(t)
 	match a["kind"]:
 		"scissor":
-			if warn:
-				c.draw_line(o + a["p0"], o + a["p1"], Color(1, 0.3, 0.4, fl), 2.0)
-			elif tt <= float(a["dur"]):
-				c.draw_line(o + a["p0"], o + a["p1"], Color(1, 1, 1), 14.0)
-				c.draw_line(o + a["p0"], o + a["p1"], Color(1, 0.3, 0.4), 4.0)
+			for pr in a["pairs"]:
+				var piv: Vector2 = o + (pr["piv"] as Vector2)
+				var aim: float = pr["aim"]
+				var op := float(pr["open"]) if warn else _scissor_open(pr, tt)
+				if warn:
+					op += sin(t * 18.0) * 0.03                      # the blades twitch, ready to snap
+				if not warn and tt > 0.55 + 0.12:
+					continue
+				for sgn: float in [-1.0, 1.0]:
+					var dirv := Vector2.from_angle(aim + sgn * op)
+					var tip := piv + dirv * BLADE_LEN
+					var side := Vector2(-dirv.y, dirv.x) * sgn
+					if warn:
+						c.draw_line(piv, tip, Color(1, 0.35, 0.4, 0.25 + 0.4 * fl), 2.0)
+					else:
+						c.draw_colored_polygon(PackedVector2Array([piv - side * 6.0, piv + side * 6.0, tip]), Color("2b2030"))
+						c.draw_colored_polygon(PackedVector2Array([piv - side * 3.0 + dirv * 6.0, piv + side * 3.0 + dirv * 6.0, tip - dirv * 4.0]), Color(0.85, 0.88, 0.95))
+						c.draw_line(piv, tip, Color(1, 0.35, 0.4), 2.0)
+				c.draw_circle(piv + Vector2.from_angle(aim) * 24.0, 11.0, Color("2b2030"))      # the pivot screw / handle ring
+				c.draw_circle(piv + Vector2.from_angle(aim) * 24.0, 6.0, Color(0.9, 0.4, 0.5))
 		"hammer":
 			var pos: Vector2 = o + (a["pos"] as Vector2)
+			var grip := pos + Vector2(62, -92)                     # where the smith's hand is
+			var smack := (pos - grip).angle()
+			var raised := smack + 1.95
 			if warn:
 				var kk := clampf(t / tele, 0.0, 1.0)
-				c.draw_circle(pos, HAMMER_R * kk, Color(1, 0.5, 0.2, 0.30))        # fills as the hammer comes down
+				c.draw_circle(pos, HAMMER_R * kk, Color(1, 0.5, 0.2, 0.30))        # the marker locks on and fills
 				c.draw_arc(pos, HAMMER_R, 0.0, TAU, 36, Color(1, 0.6, 0.2, fl + 0.2), 3.0)
-				var hy := -90.0 * (1.0 - kk * kk)                                  # the hammer lowers onto the marker
-				c.draw_rect(Rect2(pos + Vector2(-5, hy - 40), Vector2(10, 40)), Color("3b2a3f"))
-				c.draw_rect(Rect2(pos + Vector2(-18, hy - 62), Vector2(36, 24)), Color("3b2a3f"))
-				c.draw_rect(Rect2(pos + Vector2(-15, hy - 59), Vector2(30, 18)), Color(0.62, 0.64, 0.7))
+				var swing := clampf((t - (tele - 0.14)) / 0.14, 0.0, 1.0)         # winds up slowly, then swings down fast
+				_draw_hammer(c, grip, lerpf(raised + sin(t * 9.0) * 0.04, smack, swing * swing))
 			elif tt <= 0.15:
 				c.draw_circle(pos, HAMMER_R, Color(1, 0.95, 0.7))
+				_draw_hammer(c, grip, smack)
 			elif tt <= 0.75:
 				var r := HAMMER_R + (tt - 0.15) / 0.6 * HAMMER_WAVE
 				c.draw_arc(pos, r, 0.0, TAU, 48, Color(1, 0.8, 0.4, 1.0 - (tt - 0.15) / 0.65), 8.0)
+				if tt <= 0.5:
+					_draw_hammer(c, grip, smack - (tt - 0.15) * 0.15)
+				for i in 8:                                              # sparks off the impact
+					var sa := i * TAU / 8.0
+					c.draw_circle(pos + Vector2.from_angle(sa) * (HAMMER_R * 0.6 + (tt - 0.15) * 160.0), 3.0, Color(1, 0.85, 0.4, 1.0 - (tt - 0.15) / 0.6))
+		"sprint":
+			for r in a["runners"]:
+				var ln: float = r["lane"]
+				var hz: bool = r["horiz"]
+				if warn:
+					var band := Rect2(o + Vector2(0, ln - 20.0), Vector2(SIZE.x, 40)) if hz else Rect2(o + Vector2(ln - 20.0, 0), Vector2(40, SIZE.y))
+					var colr := Color(1.0, 0.5, 0.65, 0.10 + 0.18 * fl) if r["suit"] == "heart" else Color(0.6, 0.5, 1.0, 0.10 + 0.18 * fl)
+					c.draw_rect(band, colr)
+					c.draw_rect(band, Color(colr.r, colr.g, colr.b, 0.7), false, 2.0)
+				else:
+					var tt2 := tt - float(r["delay"])
+					if tt2 < 0.0:
+						continue
+					var rp := o + _runner_pos(a, r, tt)
+					var fx := float(r["dir"]) if hz else 0.0
+					c.draw_circle(rp + Vector2(0, 14), 14.0, Color(0, 0, 0, 0.3))
+					for k in 3:                                          # speed streaks
+						var back := Vector2(-fx * (22.0 + k * 14.0), 0) if hz else Vector2(0, -float(r["dir"]) * (22.0 + k * 14.0))
+						c.draw_circle(rp + back, 9.0 - k * 2.5, Color(1, 1, 1, 0.35 - k * 0.1))
+					c.draw_circle(rp, 17.0, Color("2b2030"))
+					c.draw_circle(rp, 14.0, Color(0.98, 0.9, 0.95) if r["suit"] == "heart" else Color(0.85, 0.82, 0.98))
+					c.draw_circle(rp + Vector2(-11, -9), 6.0, Color(0.98, 0.9, 0.95) if r["suit"] == "heart" else Color(0.85, 0.82, 0.98))
+					c.draw_circle(rp + Vector2(11, -9), 6.0, Color(0.98, 0.9, 0.95) if r["suit"] == "heart" else Color(0.85, 0.82, 0.98))
+					_draw_suit(c, rp + Vector2(0, 1), r["suit"])
+		"coin":
+			for cn in a["coins"]:
+				if warn:
+					var dv: Vector2 = cn["dir"]
+					var step := float(a["speed"]) * float(a["period"])
+					var q := (cn["p0"] as Vector2) + dv * step * 0.5
+					var guard := 0
+					while guard < 24:
+						guard += 1
+						if q.x > -20.0 and q.x < SIZE.x + 20.0 and q.y > -20.0 and q.y < SIZE.y + 20.0:
+							c.draw_circle(o + q, 9.0, Color(1, 0.85, 0.3, 0.2 + 0.3 * fl))
+							c.draw_arc(o + q, 9.0, 0.0, TAU, 14, Color(1, 0.85, 0.3, 0.7), 2.0)
+						q += dv * step
+				else:
+					var ct := tt - float(cn["delay"])
+					if ct < 0.0:
+						continue
+					var ph := fposmod(ct, float(a["period"])) / float(a["period"])
+					var gp := o + _coin_pos(a, cn, ct)
+					var hgt := sin(PI * minf(1.0, ph / 0.9)) * 34.0 if ph < 0.9 else 0.0
+					c.draw_circle(gp + Vector2(0, 8), 10.0, Color(0, 0, 0, 0.3))
+					var cp := gp - Vector2(0, hgt)
+					var wide := absf(cos(ct * 14.0)) * 15.0 + 3.0
+					c.draw_set_transform(cp, 0.0, Vector2(wide / 16.0, 1.0))
+					c.draw_circle(Vector2.ZERO, 16.0, Color("3b2a3f"))
+					c.draw_circle(Vector2.ZERO, 13.0, Color(1.0, 0.82, 0.25))
+					c.draw_circle(Vector2.ZERO, 8.0, Color(0.9, 0.65, 0.15))
+					c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+					if ph < 0.2:
+						c.draw_arc(gp, 16.0 + ph * 60.0, 0.0, TAU, 20, Color(1, 0.9, 0.5, 1.0 - ph / 0.2), 3.0)
+		"dough":
+			for d in a["patches"]:
+				var dp: Vector2 = o + (d["pos"] as Vector2)
+				var dr: float = d["r"]
+				if warn:
+					c.draw_arc(dp, dr, 0.0, TAU, 32, Color(0.85, 0.65, 0.35, fl + 0.2), 2.0)
+					c.draw_circle(dp, dr * (t / tele), Color(0.85, 0.65, 0.35, 0.2))
+				else:
+					c.draw_circle(dp, dr + 3.0, Color("3b2a3f"))
+					c.draw_circle(dp, dr, Color(0.9, 0.75, 0.45, 0.85))
+					c.draw_circle(dp + Vector2(-dr * 0.3, -dr * 0.25), dr * 0.45, Color(0.97, 0.88, 0.62, 0.6))
+					for i in 4:                                          # bubbling
+						var bph := fposmod(tt * 0.9 + i * 0.27, 1.0)
+						c.draw_circle(dp + Vector2(cos(i * 1.7) * dr * 0.55, sin(i * 2.1) * dr * 0.45 - bph * 6.0), 2.0 + 4.0 * bph, Color(1, 0.95, 0.75, 1.0 - bph))
+		"whirl":
+			var wc: Vector2 = o + (a["pos"] as Vector2)
+			if warn:
+				c.draw_arc(wc, 78.0, 0.0, TAU, 36, Color(0.5, 0.8, 1.0, fl + 0.2), 2.0)
+				c.draw_circle(wc, 78.0 * (t / tele), Color(0.4, 0.7, 1.0, 0.2))
+			else:
+				c.draw_circle(wc, 96.0, Color(0.25, 0.5, 0.85, 0.18))
+				for k in 4:                                              # spiral arms
+					var pts2 := PackedVector2Array()
+					for j in 16:
+						var rr := 8.0 + j * 6.0
+						pts2.append(wc + Vector2.from_angle(float(a["dir"]) * (tt * 3.0 - j * 0.22) + k * TAU / 4.0) * rr)
+					c.draw_polyline(pts2, Color(0.7, 0.9, 1.0, 0.55), 3.0)
+				c.draw_circle(wc, 20.0, Color(0.05, 0.12, 0.3))
+				for i in 3:
+					var ang := float(a["dir"]) * tt * 2.6 + i * TAU / 3.0
+					var dq := wc + Vector2.from_angle(ang) * 78.0
+					c.draw_set_transform(dq, ang * 2.0, Vector2.ONE)
+					c.draw_rect(Rect2(-13, -6, 26, 12), Color("2b2030"))
+					c.draw_rect(Rect2(-11, -4, 22, 8), Color(0.55, 0.38, 0.22))
+					c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"rocks":
 			for r in a["rocks"]:
 				if warn:
@@ -354,8 +679,7 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 					var side := Vector2(-dir.y, dir.x)
 					c.draw_colored_polygon(PackedVector2Array([o + e + dir * 12, o + e - dir * 6 + side * 8, o + e - dir * 6 - side * 8]), Color(1, 0.35, 0.3, fl + 0.2))
 				else:
-					c.draw_circle(o + r["p"], 10.0, Color("3b2a3f"))
-					c.draw_circle(o + r["p"], 8.0, Color(0.6, 0.6, 0.68))
+					_draw_rock(c, o + r["p"], tt * 6.0 + (r["p"] as Vector2).x * 0.02)
 		"money":
 			if warn:                                  # show every boomerang path before it is thrown
 				for b in a["bills"]:
@@ -404,8 +728,7 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 			elif tt <= BATON_SWING + 0.10:
 				c.draw_colored_polygon(pts, Color(1, 0.35, 0.3, 0.08))
 				var cur := _baton_angle(a, tt)
-				c.draw_line(pv, pv + Vector2.from_angle(cur) * BATON_REACH, Color("3b2a3f"), 14.0)
-				c.draw_line(pv, pv + Vector2.from_angle(cur) * BATON_REACH, Color(0.35, 0.45, 0.9), 9.0)
+				_draw_baton(c, pv, cur)
 		"fish":
 			var fishes: Array = a["fish"]
 			for i in fishes.size():
@@ -426,6 +749,7 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 				elif ft <= 0.55:
 					var ring := 36.0 + (ft - 0.15) / 0.4 * 50.0
 					c.draw_arc(fpos, ring, 0.0, TAU, 40, Color(0.6, 0.85, 1.0, clampf(1.0 - (ft - 0.15) / 0.5, 0.0, 1.0)), 6.0)
+					_splash(c, fpos, (ft - 0.15) / 0.4)
 					_draw_fish(c, fpos - Vector2(0, absf(sin(ft * 12.0)) * 10.0), sin(ft * 28.0) * 0.6)
 				elif ft < FISH_REST:
 					_draw_fish(c, fpos, sin(ft * 30.0) * 0.5)
@@ -445,8 +769,10 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 						_draw_fish(c, gp - Vector2(0, sin(PI * kk) * 80.0), kk * TAU * 1.5)
 					elif loc < FISH_AIR + 0.12:       # landing slam
 						c.draw_circle(o + dest, 30.0, Color(0.85, 0.95, 1.0))
+						_splash(c, o + dest, (loc - FISH_AIR) / 0.3)
 						_draw_fish(c, o + dest, 0.0)
 					else:                              # flopping on the ground
+						_splash(c, o + dest, (loc - FISH_AIR - 0.12) / 0.3)
 						_draw_fish(c, o + dest - Vector2(0, absf(sin(loc * 16.0)) * 6.0), sin(loc * 30.0) * 0.55)
 		"pin":
 			var ln: float = a["lane"]

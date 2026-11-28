@@ -32,7 +32,7 @@ const NPCS := {
 ## What the player sees. IDs (the keys of NPCS) are internal and never change.
 const DISPLAY := {
 	"Mayor Sterling": {"name": "Mayor Sterling", "title": "The Mayor"},
-	"Fifi": {"name": "Fifi & Gigi", "title": "The Poodle Twins"},
+	"Fifi": {"name": "Fifi & Gigi", "title": "The Twins"},
 	"Baker Barnaby": {"name": "Barnaby", "title": "The Baker"},
 	"Madame Clothilde": {"name": "Madame Clothilde", "title": "The Tailor"},
 	"Cinder": {"name": "Cinder", "title": "The Blacksmith"},
@@ -167,6 +167,7 @@ var elapsed := 0.0                  # seconds into the day; drives the sky
 var cracked := {}                   # npc name -> true once their interrogation is won
 var attempts := {}                  # npc name -> times you've tried
 var tutorial_seen := false          # the how-to-play screen has been shown once
+var locked_npc := ""                # beat you last: you must question somebody else before trying them again
 var pet_found := false              # sidequest: the dog is tamed and follows you
 var has_dog_treat := false          # the baker gave you a dog treat (spent when you tame the dog)
 var treat_asked := false            # you already asked the baker for a treat
@@ -207,6 +208,7 @@ func reset_run() -> void:
 	elapsed = 0.0
 	cracked.clear()
 	attempts.clear()
+	locked_npc = ""
 	boss_result = ""
 	result = {}
 	has_dog_treat = false
