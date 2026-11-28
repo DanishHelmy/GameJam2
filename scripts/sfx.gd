@@ -6,14 +6,15 @@ extends Node
 
 const FILES := {
 	"menu": "res://audio/Menu Screen Music.mp3",
-	"baker": "res://audio/Baker sequence.mp3",
-	"town": "res://audio/town sound.mp3",
-	"final": "res://audio/Final Sequence.mp3",
+	"baker": "res://audio/Baker.mp3",
+	"town": "res://audio/Town ambience sound.mp3",
+	"final": "res://audio/Final Fight.mp3",
 	"tailor": "res://audio/Tailor.mp3",
 	"doctor": "res://audio/Doctor.mp3",
-	"constable": "res://audio/Constable.mp3",
+	"constable": "res://audio/Constable (2).mp3",
 	"fisherman": "res://audio/Fisherman.mp3",
-	"mayor": "res://audio/Mayor.mp3",
+	"mayor": "res://audio/Mayor (2).mp3",
+	"blacksmith": "res://audio/Blacksmith.mp3",
 	"twins": "res://audio/Twins.mp3",
 	"collect": "res://audio/Truth node collect.mp3",
 	"select": "res://audio/select between question or walk away.mp3",
@@ -22,7 +23,7 @@ const FILES := {
 	"lose": "res://audio/Game over.mp3",
 	"die": "res://audio/Die from not getting all truths.mp3",
 }
-const VOLUME_DB := {"menu": -6.0, "town": -9.0, "final": -7.0, "tailor": -8.0, "doctor": -8.0, "constable": -8.0, "fisherman": -8.0, "mayor": -8.0, "twins": -8.0, "collect": -2.0, "baker": -8.0, "select": -4.0, "hit": -2.0, "shoot": -10.0, "lose": -2.0, "die": -2.0}
+const VOLUME_DB := {"menu": -6.0, "town": -9.0, "final": -7.0, "tailor": -8.0, "doctor": -8.0, "constable": -8.0, "fisherman": -8.0, "mayor": -8.0, "blacksmith": -8.0, "twins": -8.0, "collect": -2.0, "baker": -8.0, "select": -4.0, "hit": -2.0, "shoot": -10.0, "lose": -2.0, "die": -2.0}
 const POOL := 8                      # how many effects can overlap
 
 var _music := AudioStreamPlayer.new()
@@ -63,11 +64,11 @@ func music(key: String) -> void:
 	_music.play()
 
 
-## Which fighter has which theme (Cinder has none yet, so his fight is silent).
+## Which fighter has which theme.
 const FIGHTER_THEME := {
 	"Baker Barnaby": "baker", "Madame Clothilde": "tailor", "Dr. Aris": "doctor",
 	"Constable O'Malley": "constable", "Fisherman": "fisherman", "Mayor Sterling": "mayor",
-	"Fifi": "twins", "Gigi": "twins",
+	"Fifi": "twins", "Gigi": "twins", "Cinder": "blacksmith",
 }
 
 

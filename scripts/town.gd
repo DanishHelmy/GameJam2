@@ -55,6 +55,13 @@ var menu_npc := ""
 var menu_labels: Array = []
 var menu_keys_down := {}
 const DogSprite := preload("res://scripts/dog_sprite.gd")
+## Which sprite (assets/art/shape_<name>.png) each fighter uses.
+const SHAPE_OF := {
+	"Madame Clothilde": "tailor", "Cinder": "blacksmith", "Fifi": "fifi", "Mayor Sterling": "mayor",
+	"Baker Barnaby": "baker", "Dr. Aris": "doctor", "Constable O'Malley": "constable", "Fisherman": "fisherman",
+}
+const SHAPE_H := 76.0        # how tall a character is drawn in the world, in pixels
+var shape_tex := {}
 const BAKER := "Baker Barnaby"
 const MENU := ["QUESTION", "WALK AWAY"]
 var menu_items: Array = []     # what the main menu shows right now (the baker also offers a treat)
@@ -64,6 +71,30 @@ var menu_questions: Array = []   # the 3 questions shown this time: [text, mode]
 var menu_pick := 0
 var menu_mode := ""
 var space_was_down := true   # a Space held from another scene must not fire instantly
+
+
+func _shape(name: String) -> Texture2D:
+	if not shape_tex.has(name):
+		var path := ART + "shape_" + name + ".png"
+		shape_tex[name] = load(path) if ResourceLoader.exists(path) else null
+	return shape_tex[name]
+
+
+## Draw a character sprite with its feet at `feet`, scaled to SHAPE_H tall. Falls back to nothing if missing.
+func _draw_shape(name: String, feet: Vector2, tint: Color = Color.WHITE, flip: bool = false, bob: float = 0.0) -> void:
+	var tx := _shape(name)
+	if tx == null:
+		return
+	var sc := SHAPE_H / float(tx.get_height())
+	var sz := Vector2(tx.get_width(), tx.get_height()) * sc
+	draw_circle(feet + Vector2(0, -2), sz.x * 0.32, Color(0, 0, 0, 0.18))
+	var pos := Vector2(feet.x - sz.x / 2.0, feet.y - sz.y + bob)
+	if flip:
+		draw_set_transform(Vector2(feet.x, 0.0), 0.0, Vector2(-1.0, 1.0))
+		draw_texture_rect(tx, Rect2(Vector2(-sz.x / 2.0, pos.y), sz), false, tint)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		draw_texture_rect(tx, Rect2(pos, sz), false, tint)
 
 
 func _t(n: String) -> Texture2D:
@@ -674,29 +705,25 @@ func _draw() -> void:
 		if not view.has_point(p):
 			continue
 		var feet := p + Vector2(0, 16)
-		var col: Color = Game.NPCS[n]["color"]
-		if Game.cracked.has(n):
-			col = col.darkened(0.45)
+		var tint := Color(0.62, 0.62, 0.7) if Game.cracked.has(n) else Color.WHITE
 		var label: String = "Fifi & Gigi" if n == "Fifi" else n
+		var idle := sin(t * 3.0 + float(Game.NPCS[n]["cell"].x)) * 1.5
+		var faces_right := ppos.x > p.x
 		items.append({"y": feet.y, "f": func():
-			draw_circle(p + Vector2(2, 4), 13.0, Color(0, 0, 0, 0.2))
-			draw_circle(p, 13.0, Color("3b2a3f"))
-			draw_circle(p, 11.0, col)
+			_draw_shape(SHAPE_OF.get(n, ""), feet, tint, faces_right, idle)
 			if n == "Fifi":            # Gigi stands right next to Fifi
-				var g := p + Vector2(TILE, 0)
-				draw_circle(g + Vector2(2, 4), 13.0, Color(0, 0, 0, 0.2))
-				draw_circle(g, 13.0, Color("3b2a3f"))
-				draw_circle(g, 11.0, Color(0.6, 0.8, 0.9).darkened(0.45 if Game.cracked.has(n) else 0.0))
+				_draw_shape("gigi", feet + Vector2(TILE, 0), tint, faces_right, -idle)
 			if p.distance_to(ppos) < 170.0:
-				draw_string(font, p + Vector2(-60 + (TILE / 2.0 if n == "Fifi" else 0.0), -18), label, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color.WHITE)})
+				draw_string(font, p + Vector2(-60 + (TILE / 2.0 if n == "Fifi" else 0.0), -46), label, HORIZONTAL_ALIGNMENT_CENTER, 120, 16, Color.WHITE)})
 
 	# Once everyone has talked, they all gather in front of the clocktower.
 	if Game.all_cracked():
 		var gp := _center(Game.FINAL_BOSS_CELL) + Vector2(0, 16)
 		items.append({"y": gp.y, "f": func():
 			for i in Game.ORDER.size():
-				var q := gp + Vector2((i - (Game.ORDER.size() - 1) / 2.0) * 22.0, (i % 2) * 14.0 - 6.0)
-				draw_circle(q + Vector2(2, 4), 12.0, Color(0, 0, 0, 0.2))
+				var q := gp + Vector2((i - (Game.ORDER.size() - 1) / 2.0) * 34.0, (i % 2) * 18.0 - 6.0)
+				_draw_shape(SHAPE_OF.get(Game.ORDER[i], ""), q + Vector2(0, 14))
+				continue
 				draw_circle(q, 12.0, Color("3b2a3f"))
 				draw_circle(q, 10.0, Game.NPCS[Game.ORDER[i]]["color"])
 			draw_string(font, gp + Vector2(-70, -34), "Press SPACE to face them", HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color(1, 0.9, 0.3))})
@@ -721,11 +748,9 @@ func _draw() -> void:
 
 	# Player (placeholder).
 	var pp := ppos
+	var walk_bob := absf(sin(t * 11.0)) * 3.0 if moving else 0.0
 	items.append({"y": pp.y + 16, "f": func():
-		draw_circle(pp + Vector2(2, 4), 13.0, Color(0, 0, 0, 0.2))
-		draw_circle(pp, 13.0, Color("3b2a3f"))
-		draw_circle(pp, 11.0, Color(0.3, 0.7, 1.0))
-		draw_circle(pp + Vector2(facing) * 8.0, 4.0, Color.WHITE)})
+		_draw_shape("investigator", pp + Vector2(0, 16), Color.WHITE, face_vec.x > 0.1, -walk_bob)})
 
 	items.sort_custom(func(a, b): return a["y"] < b["y"])
 	for it in items:
