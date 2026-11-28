@@ -431,26 +431,12 @@ func _draw() -> void:
 	var shield_txt := ""
 	if Game.pet_found and dog_state != "none" and dog_state != "gone":
 		shield_txt = "ACTIVE" if shield_ready else "recharging"
-	var ctl := "Move: WASD / Arrows
-Pulse: SPACE over a glowing cage
-Freed: %d / 8" % freed
+	var ctl := "Move: WASD / Arrows     Pulse: SPACE over a glowing cage     Freed: %d / 8" % freed
 	if Game.pet_found and dog_helped < Game.DOG_HELPS:
-		ctl += "
-Rufus helps left: %d" % (Game.DOG_HELPS - dog_helped)
-	Hud.status(self, font, Rect2(24, 232, 330, 290), hp, MAX_HP, "%d:%02d" % [secs / 60, secs % 60], shield_txt, shield_ready, ctl)
-	var ks: Array = []
-	for who_n in Game.ORDER:
-		for k in Barks.kinds_for(who_n):
-			if not ks.has(k):
-				ks.append(k)
-	Hud.attacks(self, font, Rect2(798, 232, 330, 290), ks.slice(0, 9), "ATTACKS", true)
-	var y := BOX.end.y + 30
-	draw_string(font, Vector2(BOX.position.x, y), BAR_NAME, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.5, 0.9, 1.0))
-	draw_rect(Rect2(BOX.position.x + 150, y - 18, 250, 24), Color(0.15, 0.15, 0.15))
-	draw_rect(Rect2(BOX.position.x + 150, y - 18, 2.5 * meter, 24), Color(0.4, 0.9, 1.0))
-	draw_rect(Rect2(BOX.position.x + 150, y - 18, 250, 24), Color.WHITE, false, 2.0)
+		ctl += "     Rufus helps left: %d" % (Game.DOG_HELPS - dog_helped)
+	Hud.bottom(self, font, 528.0, hp, MAX_HP, "%d:%02d" % [secs / 60, secs % 60], shield_txt, shield_ready, BAR_NAME, meter, Color(0.4, 0.9, 1.0), ctl)
 	if state == "intro":
-		draw_string(font, Vector2(BOX.position.x, 636), "FINAL CONFRONTATION - press SPACE", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.3))
+		draw_string(font, Vector2(BOX.position.x, 224), "FINAL CONFRONTATION - press SPACE", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.3))
 	elif state == "won":
 		draw_string(font, Vector2(BOX.position.x - 60, 636), "THE SLEEPERS ARE FREE.  SPACE: continue", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.3, 1, 0.4))
 	elif state == "lost":

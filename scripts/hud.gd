@@ -81,3 +81,30 @@ static func attacks(c: CanvasItem, font: Font, r: Rect2, kinds: Array, title: St
 		y += 26.0
 		c.draw_multiline_string(font, Vector2(x, y), String(info[1]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 36.0, 16, 4, Color(0.9, 0.9, 0.9))
 		y += 76.0
+
+
+## Bottom strip for the final fight (there are too many attacks to list): health, Rufus's shield, the clock, then
+## the progress bar and the controls underneath.
+static func bottom(c: CanvasItem, font: Font, y: float, hp: int, max_hp: int, clock: String, shield: String, shield_on: bool,
+		bar_name: String, meter: float, bar_col: Color, controls: String) -> void:
+	var r := Rect2(24, y, 1104, 108)
+	c.draw_rect(r, Color(0, 0, 0, 0.7))
+	c.draw_rect(r, Color.WHITE, false, 3.0)
+	c.draw_string(font, Vector2(44, y + 30), "HEALTH  %d / %d" % [hp, max_hp], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+	for i in max_hp:
+		heart(c, Vector2(52.0 + i * 36.0, y + 62.0), i < hp)
+	var sx := 52.0 + max_hp * 36.0 + 30.0
+	if shield != "":
+		var col := Color(0.5, 0.95, 1.0) if shield_on else Color(0.6, 0.6, 0.7)
+		c.draw_string(font, Vector2(sx, y + 30), "RUFUS SHIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+		c.draw_circle(Vector2(sx + 10.0, y + 54.0), 9.0, Color("1b1220"))
+		c.draw_circle(Vector2(sx + 10.0, y + 54.0), 7.0, col)
+		c.draw_string(font, Vector2(sx + 28.0, y + 61.0), shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
+		sx += 230.0
+	c.draw_string(font, Vector2(sx, y + 30), "TIME  " + clock, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.85, 0.85, 0.85))
+	var bx := maxf(sx + 150.0, 700.0)
+	c.draw_string(font, Vector2(bx, y + 30), bar_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, bar_col)
+	c.draw_rect(Rect2(bx, y + 40, 380, 24), Color(0.15, 0.15, 0.15))
+	c.draw_rect(Rect2(bx, y + 40, 3.8 * meter, 24), bar_col)
+	c.draw_rect(Rect2(bx, y + 40, 380, 24), Color.WHITE, false, 2.0)
+	c.draw_string(font, Vector2(44, y + 96), controls, HORIZONTAL_ALIGNMENT_LEFT, 1040.0, 15, Color(0.72, 0.72, 0.72))
