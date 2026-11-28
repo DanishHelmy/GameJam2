@@ -16,6 +16,8 @@ const FISH_REST := 0.6      # settle time after the first landing before it star
 const WHIRL_PULL := 80.0    # px/s the whirlpool drags the glass toward the centre
 const DOUGH_SLOW := 0.42    # speed multiplier while standing in sticky dough
 const BLADE_LEN := 330.0
+const DOUGH_LIFE := 3.2     # dough dries up, shrinking and fading, this long after it lands
+const WHIRL_LIFE := 3.4
 
 ## The controllers feed these every frame: the glass position / velocity, and whether tracking attacks are "hard".
 static var cur_soul := Vector2(200, 145)
@@ -30,8 +32,13 @@ static func pull(attacks: Array, soul: Vector2) -> Vector2:
 		if a["kind"] == "whirl" and a["t"] >= a["tele"]:
 			var to: Vector2 = (a["pos"] as Vector2) - soul
 			if to.length() > 4.0:
-				v += to.normalized() * WHIRL_PULL
+				v += to.normalized() * WHIRL_PULL * clampf((float(a["life"]) - float(a["t"])) / 0.8, 0.0, 1.0)
 	return v
+
+
+## 1.0 when the dough lands, shrinking to 0.35 as it dries up.
+static func dough_scale(a: Dictionary) -> float:
+	return 1.0 - 0.65 * clampf((float(a["t"]) - float(a["tele"])) / DOUGH_LIFE, 0.0, 1.0)
 
 
 ## Movement multiplier from sticky dough patches under the glass.
@@ -39,7 +46,7 @@ static func slow(attacks: Array, soul: Vector2) -> float:
 	for a in attacks:
 		if a["kind"] == "dough" and a["t"] >= a["tele"]:
 			for d in a["patches"]:
-				if soul.distance_to(d["pos"]) <= float(d["r"]):
+				if soul.distance_to(d["pos"]) <= float(d["r"]) * dough_scale(a):
 					return DOUGH_SLOW
 	return 1.0
 
@@ -212,9 +219,9 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 				if i == 0:
 					dp = (soul + Vector2(rng.randf_range(-35, 35), rng.randf_range(-35, 35))).clamp(Vector2(55, 55), SIZE - Vector2(55, 55))
 				patches.append({"pos": dp, "r": rng.randf_range(42, 58)})
-			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + 6.0, "patches": patches}]
+			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + DOUGH_LIFE, "patches": patches}]
 		"whirl":       # fisherman: a whirlpool drags you to the middle while debris circles it
-			return [{"kind": kind, "t": 0.0, "tele": 0.9 * tl, "life": 0.9 * tl + 5.0, "pos": SIZE / 2.0 + Vector2(rng.randf_range(-40, 40), rng.randf_range(-30, 30)),
+			return [{"kind": kind, "t": 0.0, "tele": 0.9 * tl, "life": 0.9 * tl + WHIRL_LIFE, "pos": SIZE / 2.0 + Vector2(rng.randf_range(-40, 40), rng.randf_range(-30, 30)),
 				"dir": 1.0 if rng.randf() < 0.5 else -1.0}]
 		"pin":         # baker: a rolling pin rolls through the box along a marked lane
 			var horiz := rng.randf() < 0.5
@@ -639,24 +646,26 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 		"dough":
 			for d in a["patches"]:
 				var dp: Vector2 = o + (d["pos"] as Vector2)
-				var dr: float = d["r"]
+				var dr: float = float(d["r"]) * (1.0 if warn else dough_scale(a))
+				var fade := 1.0 if warn else clampf(1.0 - (tt / DOUGH_LIFE - 0.45) / 0.55, 0.0, 1.0)
 				if warn:
 					c.draw_arc(dp, dr, 0.0, TAU, 32, Color(0.85, 0.65, 0.35, fl + 0.2), 2.0)
 					c.draw_circle(dp, dr * (t / tele), Color(0.85, 0.65, 0.35, 0.2))
 				else:
-					c.draw_circle(dp, dr + 3.0, Color("3b2a3f"))
-					c.draw_circle(dp, dr, Color(0.9, 0.75, 0.45, 0.85))
-					c.draw_circle(dp + Vector2(-dr * 0.3, -dr * 0.25), dr * 0.45, Color(0.97, 0.88, 0.62, 0.6))
+					c.draw_circle(dp, dr + 3.0, Color(0.23, 0.16, 0.25, fade))
+					c.draw_circle(dp, dr, Color(0.9, 0.75, 0.45, 0.85 * fade))
+					c.draw_circle(dp + Vector2(-dr * 0.3, -dr * 0.25), dr * 0.45, Color(0.97, 0.88, 0.62, 0.6 * fade))
 					for i in 4:                                          # bubbling
 						var bph := fposmod(tt * 0.9 + i * 0.27, 1.0)
-						c.draw_circle(dp + Vector2(cos(i * 1.7) * dr * 0.55, sin(i * 2.1) * dr * 0.45 - bph * 6.0), 2.0 + 4.0 * bph, Color(1, 0.95, 0.75, 1.0 - bph))
+						c.draw_circle(dp + Vector2(cos(i * 1.7) * dr * 0.55, sin(i * 2.1) * dr * 0.45 - bph * 6.0), 2.0 + 4.0 * bph, Color(1, 0.95, 0.75, (1.0 - bph) * fade))
 		"whirl":
 			var wc: Vector2 = o + (a["pos"] as Vector2)
 			if warn:
 				c.draw_arc(wc, 78.0, 0.0, TAU, 36, Color(0.5, 0.8, 1.0, fl + 0.2), 2.0)
 				c.draw_circle(wc, 78.0 * (t / tele), Color(0.4, 0.7, 1.0, 0.2))
 			else:
-				c.draw_circle(wc, 96.0, Color(0.25, 0.5, 0.85, 0.18))
+				var wf := clampf((float(a["life"]) - t) / 0.8, 0.0, 1.0)
+				c.draw_circle(wc, 96.0 * (0.5 + 0.5 * wf), Color(0.25, 0.5, 0.85, 0.18 * wf))
 				for k in 4:                                              # spiral arms
 					var pts2 := PackedVector2Array()
 					for j in 16:

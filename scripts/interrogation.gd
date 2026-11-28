@@ -225,6 +225,8 @@ func _process(delta: float) -> void:
 			Sfx.play("shoot")
 			var ramp := 1.0 + clampf(t / TIME_LIMIT, 0.0, 1.0) * 0.5
 			spawn_timer = BASE_SPAWN / (mode["density"] * ramp) * rng.randf_range(0.8, 1.25)
+			if k == "dough" or k == "whirl":       # these dry up fast, so the next one comes sooner
+				spawn_timer = minf(spawn_timer, 0.9 / mode["density"])
 			if k == "baton":            # the next baton comes later, so each swing gets its own moment
 				spawn_timer = maxf(spawn_timer, 3.0 / mode["density"])
 	for a in attacks:
