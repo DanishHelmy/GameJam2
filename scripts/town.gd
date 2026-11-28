@@ -650,7 +650,8 @@ func _interrogate(npc: String) -> void:
 	if Game.cracked.has(npc):
 		_say("\"I've told you everything. Please. Go to the tower.\"", npc)
 		return
-	if Game.locked_npc == npc:
+	var left_over := Game.ORDER.size() - Game.cracked_count()
+	if Game.locked_npc == npc and left_over > 1:      # the last person left can always be tried again
 		_say("\"I already told you where to go. Talk to somebody else first, then we'll see.\"", npc)
 		return
 	_open_menu(npc)

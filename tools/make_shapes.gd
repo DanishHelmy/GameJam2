@@ -247,7 +247,6 @@ func constable() -> void:
 		pts.append(Vector2(22.0 + cos(ang) * rr, 19.5 + sin(ang) * rr))
 	poly(img, pts, Color("ffe21a"))
 	line(img, 15, 9, 19, 5, Color("fff6a0"), 2)
-	line(img, 30, 30, 34, 34, Color("e0b800"), 2)
 	face(img, 22, 21, "angry")
 	rect(img, 19, 24, 7, 1, Color("5a3a28"))
 	ell(img, 22.0, 11.0, 8.5, 4.4, Color("26356a"))
@@ -259,7 +258,8 @@ func constable() -> void:
 	limb(img, 14, 33, 13, 39)                       # legs come out of the star's lower points
 	limb(img, 30, 33, 31, 39)
 	limb(img, 5, 15, 1, 24)                         # left arm hangs from the left point
-	limb(img, 39, 15, 41, 23)                       # right arm holds the baton
+	line(img, 37, 16, 41, 23, INK, 2)                # right arm holds the baton (kept still so the grip never drifts)
+	rect(img, 40, 22, 3, 3, INK)
 	rect(img, 40, 10, 4, 15, Color("0c0f1c"))        # the baton: dark club, outlined
 	rect(img, 41, 11, 2, 13, Color("2a3566"))
 	rect(img, 41, 15, 2, 2, Color("e8ecff"))         # reflective band
