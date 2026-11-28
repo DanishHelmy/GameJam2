@@ -41,9 +41,9 @@ const LANDMARKS := [
 	{"label": "CLINIC", "sprite": "bld_clinic", "cx": 40.0, "bottom": 24.0, "color": Color(1.0, 0.5, 0.55), "shop": false},
 	{"label": "TWINS' HOUSE", "sprite": "bld_twins", "cx": 40.5, "bottom": 31.0, "color": Color(1.0, 0.75, 0.85), "shop": false},
 	{"label": "CLOCKTOWER", "sprite": "clocktower", "cx": 38.5, "bottom": 14.0, "color": Color(1.0, 0.9, 0.5), "shop": false},
-	{"label": "BAKERY", "sprite": "house_c", "cx": 17.0, "bottom": 32.0, "color": Color(1.0, 0.75, 0.3), "shop": true},
-	{"label": "TAILOR", "sprite": "house_a", "cx": 19.0, "bottom": 12.0, "color": Color(1.0, 0.45, 0.8), "shop": true},
-	{"label": "BLACKSMITH", "sprite": "house_e", "cx": 44.0, "bottom": 16.0, "color": Color(1.0, 0.55, 0.25), "shop": true},
+	{"label": "BAKERY", "kind": "BAKERY", "sprite": "house_c", "cx": 17.0, "bottom": 32.0, "color": Color(1.0, 0.75, 0.3), "shop": true},
+	{"label": "TAILOR", "kind": "TAILOR SHOP", "sprite": "house_a", "cx": 19.0, "bottom": 12.0, "color": Color(1.0, 0.45, 0.8), "shop": true},
+	{"label": "BLACKSMITH", "kind": "BLACKSMITH", "sprite": "house_e", "cx": 44.0, "bottom": 16.0, "color": Color(1.0, 0.55, 0.25), "shop": true},
 	{"label": "PIER", "sprite": "", "cx": 30.0, "bottom": 37.0, "color": Color(0.5, 0.85, 1.0), "shop": false},
 ]
 const DOG_NEAR := 170.0                 # how close you must be for the dog to bark and its prompt to show
@@ -879,11 +879,12 @@ func _draw_landmarks(c: CanvasItem, view: Rect2) -> void:
 			# Shops get BOTH a signboard on the wall and a bobbing marker above, so they are easy to spot at night.
 			var bob0 := sin(t * 3.0 + float(lm["cx"])) * 4.0
 			var tip0 := bottom + Vector2(0, -minf(height, 190.0) - 36.0 + bob0)
-			var w0 := maxf(130.0, label.length() * 14.0 + 20.0)
+			var kind_txt: String = lm.get("kind", label)
+			var w0 := maxf(130.0, kind_txt.length() * 14.0 + 20.0)
 			c.draw_rect(Rect2(tip0 + Vector2(-w0 / 2.0 - 3, -40), Vector2(w0 + 6, 30)), Color("1b1220"))
 			c.draw_rect(Rect2(tip0 + Vector2(-w0 / 2.0, -37), Vector2(w0, 24)), Color(col.r * 0.55, col.g * 0.55, col.b * 0.55, 0.95))
-			c.draw_string_outline(font, tip0 + Vector2(-w0 / 2.0, -19), "SHOP", HORIZONTAL_ALIGNMENT_CENTER, w0, 18, 5, Color("1b1220"))
-			c.draw_string(font, tip0 + Vector2(-w0 / 2.0, -19), "SHOP", HORIZONTAL_ALIGNMENT_CENTER, w0, 18, Color.WHITE)
+			c.draw_string_outline(font, tip0 + Vector2(-w0 / 2.0, -19), kind_txt, HORIZONTAL_ALIGNMENT_CENTER, w0, 18, 5, Color("1b1220"))
+			c.draw_string(font, tip0 + Vector2(-w0 / 2.0, -19), kind_txt, HORIZONTAL_ALIGNMENT_CENTER, w0, 18, Color.WHITE)
 			c.draw_colored_polygon(PackedVector2Array([tip0 + Vector2(-9, -8), tip0 + Vector2(9, -8), tip0 + Vector2(0, 6)]), Color("1b1220"))
 			c.draw_colored_polygon(PackedVector2Array([tip0 + Vector2(-6, -9), tip0 + Vector2(6, -9), tip0 + Vector2(0, 2)]), col)
 			# A hanging wooden signboard on the front of the shop: chains, a plank with the shop's name, nails.
