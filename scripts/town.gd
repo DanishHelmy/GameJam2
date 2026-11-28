@@ -190,9 +190,9 @@ func _ready() -> void:
 	add_child(ui)
 	hud.position = Vector2(12, 8)
 	hud.add_theme_font_override("font", Game.ui_font)
-	hud.add_theme_font_size_override("font_size", 22)
+	hud.add_theme_font_size_override("font_size", 34)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK)
-	hud.add_theme_constant_override("outline_size", 6)
+	hud.add_theme_constant_override("outline_size", 8)
 	ui.add_child(hud)
 	# The dialogue box: white frame, black fill (Undertale style), centred on the screen.
 	frame.color = Color.WHITE
@@ -395,11 +395,13 @@ func _clear_around(x: int, y: int) -> bool:
 # ---------------------------------------------------------------- helpers
 
 func _refresh_hud() -> void:
-	var pet := "  |  Sidekick: %s" % ("with you" if Game.pet_found else ("treat in hand" if Game.has_dog_treat else "missing"))
-	var goal := "Questioned: %d/%d" % [Game.cracked_count(), Game.ORDER.size()]
+	var left := Game.ORDER.size() - Game.cracked_count()
 	if Game.all_cracked():
-		goal = "Everyone's gathering at the CLOCKTOWER"
-	hud.text = "%s%s" % [goal, pet]
+		hud.text = "Everyone's gathering at the CLOCKTOWER"
+	elif left == 1:
+		hud.text = "1 more to question"
+	else:
+		hud.text = "%d more to question" % left
 
 
 func _clock_text() -> String:

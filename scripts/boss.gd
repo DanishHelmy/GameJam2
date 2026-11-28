@@ -5,6 +5,7 @@ extends Node2D
 
 const Atk := preload("res://scripts/attacks.gd")
 const Barks := preload("res://scripts/barks.gd")
+const Hud := preload("res://scripts/hud.gd")
 const Burst := preload("res://scripts/burst.gd")
 const DogSprite := preload("res://scripts/dog_sprite.gd")
 
@@ -426,18 +427,28 @@ func _draw() -> void:
 		Burst.draw(bu, self, font)
 	draw_rect(BOX, Color.WHITE.lerp(Color(0.45, 0.9, 1.0), box_glow), false, 4.0 + 4.0 * box_glow)
 
-	var y := BOX.end.y + 26
-	draw_string(font, Vector2(BOX.position.x, y), "INVESTIGATOR", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
-	draw_string(font, Vector2(BOX.position.x + 130, y), "HP", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-	draw_rect(Rect2(BOX.position.x + 155, y - 14, 16 * MAX_HP, 16), Color(0.7, 0.1, 0.2))
-	draw_rect(Rect2(BOX.position.x + 155, y - 14, 16 * hp, 16), Color(1, 0.9, 0.2))
-	draw_string(font, Vector2(BOX.position.x + 270, y), "%d / %d" % [hp, MAX_HP], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
-	draw_string(font, Vector2(BOX.position.x + 335, y), "%2ds" % maxi(0, int(TIME_LIMIT - t)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.8, 0.8, 0.8))
-	draw_string(font, Vector2(BOX.position.x, y + 28), BAR_NAME, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.5, 0.9, 1.0))
-	draw_rect(Rect2(BOX.position.x + 150, y + 14, 250, 16), Color(0.15, 0.15, 0.15))
-	draw_rect(Rect2(BOX.position.x + 150, y + 14, 2.5 * meter, 16), Color(0.4, 0.9, 1.0))
-	draw_rect(Rect2(BOX.position.x + 150, y + 14, 250, 16), Color.WHITE, false, 2.0)
-	draw_string(font, Vector2(BOX.position.x, y + 56), "Move: WASD/Arrows   Pulse: SPACE over a glowing cage   Freed: %d / 8%s" % [freed, ("   Rufus helps left: %d" % (Game.DOG_HELPS - dog_helped)) if Game.pet_found and dog_helped < Game.DOG_HELPS else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
+	var secs := maxi(0, int(TIME_LIMIT - t))
+	var shield_txt := ""
+	if Game.pet_found and dog_state != "none" and dog_state != "gone":
+		shield_txt = "ACTIVE" if shield_ready else "recharging"
+	var ctl := "Move: WASD / Arrows
+Pulse: SPACE over a glowing cage
+Freed: %d / 8" % freed
+	if Game.pet_found and dog_helped < Game.DOG_HELPS:
+		ctl += "
+Rufus helps left: %d" % (Game.DOG_HELPS - dog_helped)
+	Hud.status(self, font, Rect2(24, 232, 330, 290), hp, MAX_HP, "%d:%02d" % [secs / 60, secs % 60], shield_txt, shield_ready, ctl)
+	var ks: Array = []
+	for who_n in Game.ORDER:
+		for k in Barks.kinds_for(who_n):
+			if not ks.has(k):
+				ks.append(k)
+	Hud.attacks(self, font, Rect2(798, 232, 330, 290), ks.slice(0, 9), "ATTACKS", true)
+	var y := BOX.end.y + 30
+	draw_string(font, Vector2(BOX.position.x, y), BAR_NAME, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.5, 0.9, 1.0))
+	draw_rect(Rect2(BOX.position.x + 150, y - 18, 250, 24), Color(0.15, 0.15, 0.15))
+	draw_rect(Rect2(BOX.position.x + 150, y - 18, 2.5 * meter, 24), Color(0.4, 0.9, 1.0))
+	draw_rect(Rect2(BOX.position.x + 150, y - 18, 250, 24), Color.WHITE, false, 2.0)
 	if state == "intro":
 		draw_string(font, Vector2(BOX.position.x, 636), "FINAL CONFRONTATION - press SPACE", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.3))
 	elif state == "won":

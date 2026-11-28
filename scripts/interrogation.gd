@@ -5,6 +5,7 @@ extends Node2D
 
 const Atk := preload("res://scripts/attacks.gd")
 const Barks := preload("res://scripts/barks.gd")
+const Hud := preload("res://scripts/hud.gd")
 const Burst := preload("res://scripts/burst.gd")
 
 const BOX := Rect2(376, 232, 400, 290)
@@ -597,22 +598,21 @@ func _draw() -> void:
 		Burst.draw(bu, self, font)
 	draw_rect(BOX, Color.WHITE.lerp(Color(0.3, 1.0, 0.45), box_glow), false, 4.0 + 4.0 * box_glow)
 
-	# HUD under the box (Undertale-style status bar).
-	var y := BOX.end.y + 26
-	draw_string(font, Vector2(BOX.position.x, y), "INVESTIGATOR", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
-	draw_string(font, Vector2(BOX.position.x + 130, y), "HP", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-	draw_rect(Rect2(BOX.position.x + 155, y - 14, 20 * MAX_HP, 16), Color(0.7, 0.1, 0.2))
-	draw_rect(Rect2(BOX.position.x + 155, y - 14, 20 * hp, 16), Color(1, 0.9, 0.2))
-	draw_string(font, Vector2(BOX.position.x + 270, y), "%d / %d" % [hp, MAX_HP], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
-	draw_string(font, Vector2(BOX.position.x + 335, y), "%2ds" % maxi(0, int(TIME_LIMIT - t)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.8, 0.8, 0.8))
-	draw_string(font, Vector2(BOX.position.x, y + 28), "TRUTH", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 1.0, 0.7))
-	draw_rect(Rect2(BOX.position.x + 60, y + 14, 340, 16), Color(0.15, 0.15, 0.15))
-	draw_rect(Rect2(BOX.position.x + 60, y + 14, 3.4 * meter, 16), Color(0.3, 0.95, 0.4))
-	draw_rect(Rect2(BOX.position.x + 60, y + 14, 340, 16), Color.WHITE, false, 2.0)
-	var tip := "%s  |  Move: WASD/Arrows   Pulse: SPACE or click on a green Truth Node   Hearts heal" % mode["label"]
-	draw_string(font, Vector2(BOX.position.x, y + 56), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
+	# Side panels: your status on the left, what the attacks do on the right. The Truth bar sits under the box.
+	var secs := maxi(0, int(TIME_LIMIT - t))
+	var shield_txt := ""
 	if Game.pet_found:
-		draw_string(font, Vector2(BOX.position.x + 250, y + 28), "Rufus shield: %s" % ("READY" if shield_ready else "..."), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.5, 0.9, 1.0))
+		shield_txt = "ACTIVE" if shield_ready else "recharging"
+	Hud.status(self, font, Rect2(24, 232, 330, 290), hp, MAX_HP, "%d:%02d" % [secs / 60, secs % 60], shield_txt, shield_ready,
+		"%s
+Move: WASD / Arrows
+Pulse: SPACE or click" % mode["label"])
+	Hud.attacks(self, font, Rect2(798, 232, 330, 290), kinds)
+	var y := BOX.end.y + 30
+	draw_string(font, Vector2(BOX.position.x, y), "TRUTH", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.7, 1.0, 0.7))
+	draw_rect(Rect2(BOX.position.x + 80, y - 18, 320, 24), Color(0.15, 0.15, 0.15))
+	draw_rect(Rect2(BOX.position.x + 80, y - 18, 3.2 * meter, 24), Color(0.3, 0.95, 0.4))
+	draw_rect(Rect2(BOX.position.x + 80, y - 18, 320, 24), Color.WHITE, false, 2.0)
 	if tutorial:
 		_draw_tutorial(font)
 	if state == "won":
