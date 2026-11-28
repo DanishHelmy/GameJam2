@@ -19,7 +19,7 @@ const BLADE_LEN := 44.0          # how far the open blades reach in front of the
 const SCISSOR_SCALE := 0.7       # the scissor sprite is drawn at this scale of its design size
 const PIN_R := 15.0              # a standing pin is a solid pillar this wide
 const PIN_STAY := 3.4            # how long a pin stays standing
-const CUFF_LOCK := 0.3           # handcuffs lock you in place this long (no damage)
+const CUFF_LOCK := 0.7           # handcuffs lock you in place this long (no damage)
 const DOUGH_LIFE := 3.2     # dough dries up, shrinking and fading, this long after it lands
 const WHIRL_LIFE := 3.4
 const SPLASH_LIFE := 2.6    # a potion puddle shrinks and fades over this long
@@ -147,13 +147,16 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 			var pairs := []
 			var sn := mini(3, 1 + (extra + 1) / 2)
 			var sspd := 430.0 * sp
+			if sp >= 1.5:                                   # HARD: at least 4 scissors, and they are fast
+				sn = mini(6, 4 + extra / 2)
+				sspd = 560.0 * sp
 			var longest := 0.0
 			for i in sn:
 				var q := (soul + Vector2(rng.randf_range(-35, 35), rng.randf_range(-35, 35))) if i == 0 else Vector2(rng.randf_range(20, W - 20), rng.randf_range(20, H - 20))
 				var ends := _line_through(q.clamp(Vector2(15, 15), SIZE - Vector2(15, 15)), _pick_angle(rng))
 				var ln := ((ends[1] as Vector2) - (ends[0] as Vector2)).length()
-				longest = maxf(longest, ln / sspd + 0.35 * i)
-				pairs.append({"p0": ends[0], "p1": ends[1], "dir": ((ends[1] as Vector2) - (ends[0] as Vector2)).normalized(), "len": ln, "delay": 0.35 * i})
+				longest = maxf(longest, ln / sspd + (0.22 if sp >= 1.5 else 0.35) * i)
+				pairs.append({"p0": ends[0], "p1": ends[1], "dir": ((ends[1] as Vector2) - (ends[0] as Vector2)).normalized(), "len": ln, "delay": (0.22 if sp >= 1.5 else 0.35) * i})
 			return [{"kind": kind, "t": 0.0, "tele": 0.8 * tl, "life": 0.8 * tl + longest + 0.15, "pairs": pairs, "speed": sspd}]
 		"hammer":      # blacksmith: markers lock on one after another, then a hammer smacks each one
 			var out := []
@@ -171,15 +174,17 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 		"pinfall":     # tailor: sewing pins fall and stay standing like pillars
 			var pins := []
 			var pn := mini(4, 2 + extra / 2)
+			if sp >= 1.5:                                   # HARD: many more pins
+				pn = mini(7, 5 + extra / 2)
 			var tries := 0
-			while pins.size() < pn and tries < 40:
+			while pins.size() < pn and tries < 90:
 				tries += 1
 				var cand := (soul + Vector2(rng.randf_range(-130, 130), rng.randf_range(-100, 100))).clamp(Vector2(40, 50), SIZE - Vector2(40, 30))
 				if cand.distance_to(soul) < 42.0:
 					continue
 				var ok := true
 				for q in pins:
-					if cand.distance_to(q["pos"]) < 55.0:
+					if cand.distance_to(q["pos"]) < (46.0 if sp >= 1.5 else 55.0):
 						ok = false
 				if ok:
 					pins.append({"pos": cand, "delay": 0.28 * pins.size()})
