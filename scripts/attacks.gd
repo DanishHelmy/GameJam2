@@ -290,22 +290,6 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 				runners.append({"horiz": false, "lane": lx, "dir": 1.0 if rng.randf() < 0.5 else -1.0, "delay": 0.3, "suit": "spade"})
 			var spd3 := 600.0 * sp
 			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + 0.3 + (W + 140.0) / spd3 + 0.15, "runners": runners, "speed": spd3}]
-		"mirror":      # twins: decoy silhouettes flash across, then only the REAL twin dashes through its lane
-			var horiz3 := rng.randf() < 0.5
-			var dim := H if horiz3 else W
-			var ln1 := clampf((soul.y if horiz3 else soul.x) + rng.randf_range(-40, 40), 55.0, dim - 55.0)
-			var ln2 := dim - ln1                                  # the mirrored lane on the other side
-			if absf(ln1 - ln2) < 80.0:
-				ln1 = dim / 2.0 - 50.0
-				ln2 = dim / 2.0 + 50.0
-			var real_i := 0 if rng.randf() < 0.5 else 1
-			var runners2 := [
-				{"horiz": horiz3, "lane": ln1, "dir": 1.0, "delay": 0.0, "suit": "heart", "real": real_i == 0},
-				{"horiz": horiz3, "lane": ln2, "dir": -1.0, "delay": 0.0, "suit": "spade", "real": real_i == 1}]
-			var ghost := 0.4 * tl
-			var spd4 := 620.0 * sp
-			var mt2 := 1.0 * tl
-			return [{"kind": kind, "t": 0.0, "tele": mt2, "life": mt2 + (W + 140.0) / spd4 + 0.15, "runners": runners2, "speed": spd4, "ghost": ghost}]
 		"coin":        # mayor: coins skip along straight lines, only dangerous where they land
 			var coins := []
 			var cn := mini(3, 1 + extra / 2)
@@ -458,10 +442,6 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 			for r in a["runners"]:
 				var rp := _runner_pos(a, r, tt)
 				if p.distance_to(rp) <= 11.0 + rad:
-					return true
-		"mirror":
-			for r in a["runners"]:
-				if r["real"] and p.distance_to(_runner_pos(a, r, tt)) <= 11.0 + rad:
 					return true
 		"coin":
 			for c in a["coins"]:
@@ -693,27 +673,6 @@ static func _draw_hammer(c: CanvasItem, g: Vector2, ang: float) -> void:
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## A flat silhouette of a twin (used for the decoys and the tell).
-static func _draw_twin_shadow(c: CanvasItem, p: Vector2, col: Color) -> void:
-	c.draw_set_transform(p, 0.0, Vector2(0.68, 0.68))
-	c.draw_circle(Vector2.ZERO, 17.0, col)
-	c.draw_circle(Vector2(-11, -9), 7.0, col)
-	c.draw_circle(Vector2(11, -9), 7.0, col)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-## The real twin, full colour.
-static func _draw_twin_real(c: CanvasItem, p: Vector2, suit: String) -> void:
-	var fur := Color(0.98, 0.9, 0.95) if suit == "heart" else Color(0.85, 0.82, 0.98)
-	c.draw_set_transform(p, 0.0, Vector2(0.68, 0.68))
-	c.draw_circle(Vector2(0, 0), 17.0, Color("2b2030"))
-	c.draw_circle(Vector2(0, 0), 14.0, fur)
-	c.draw_circle(Vector2(-11, -9), 6.0, fur)
-	c.draw_circle(Vector2(11, -9), 6.0, fur)
-	_draw_suit(c, Vector2(0, 1), suit)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
 static func _draw_suit(c: CanvasItem, p: Vector2, suit: String) -> void:
 	if suit == "heart":
 		c.draw_circle(p + Vector2(-4, -3), 5.0, Color(0.95, 0.2, 0.3))
@@ -906,40 +865,6 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 					c.draw_circle(rp + Vector2(11, -9), 6.0, Color(0.98, 0.9, 0.95) if r["suit"] == "heart" else Color(0.85, 0.82, 0.98))
 					_draw_suit(c, rp + Vector2(0, 1), r["suit"])
 					c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		"mirror":
-			var gh: float = a["ghost"]
-			for r in a["runners"]:
-				var ln: float = r["lane"]
-				var hz: bool = r["horiz"]
-				var dr: float = r["dir"]
-				var real: bool = r["real"]
-				if warn:
-					var along := (SIZE.x if hz else SIZE.y) + 120.0
-					if t < gh:                                         # phase 1: both decoys flash across, harmless
-						var k := t / gh
-						var d := -60.0 + k * along
-						var gp := Vector2(d if dr > 0.0 else SIZE.x + 60.0 - k * along, ln) if hz else Vector2(ln, d if dr > 0.0 else SIZE.y + 60.0 - k * along)
-						_draw_twin_shadow(c, o + gp, Color(0.75, 0.85, 1.0, 0.6 + 0.2 * sin(t * 40.0)))
-					else:                                              # phase 2: the tell. The real lane burns red.
-						var band := Rect2(o + Vector2(0, ln - 20.0), Vector2(SIZE.x, 40)) if hz else Rect2(o + Vector2(ln - 20.0, 0), Vector2(40, SIZE.y))
-						var ep := Vector2(16.0 if dr > 0.0 else SIZE.x - 16.0, ln) if hz else Vector2(ln, 16.0 if dr > 0.0 else SIZE.y - 16.0)
-						if real:
-							c.draw_rect(band, Color(1.0, 0.3, 0.35, 0.12 + 0.22 * fl))
-							c.draw_rect(band, Color(1.0, 0.35, 0.4, 0.8), false, 2.0)
-							_draw_twin_shadow(c, o + ep, Color(1.0, 0.35, 0.4, 0.55 + 0.4 * fl))
-							c.draw_string(font, o + ep + Vector2(-5, -18), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 0.4, 0.4, fl + 0.3))
-						else:
-							var fade := 1.0 - clampf((t - gh) / maxf(0.01, tele - gh), 0.0, 1.0)
-							c.draw_rect(band, Color(0.5, 0.7, 1.0, 0.07 * fade))
-							_draw_twin_shadow(c, o + ep, Color(0.6, 0.75, 1.0, 0.3 * fade + 0.05 * sin(t * 30.0)))
-				elif real:
-					var rp := o + _runner_pos(a, r, tt)
-					var fx := dr if hz else 0.0
-					c.draw_circle(rp + Vector2(0, 14), 14.0, Color(0, 0, 0, 0.3))
-					for k in 3:
-						var back := Vector2(-fx * (22.0 + k * 14.0), 0) if hz else Vector2(0, -dr * (22.0 + k * 14.0))
-						c.draw_circle(rp + back, 9.0 - k * 2.5, Color(1, 1, 1, 0.35 - k * 0.1))
-					_draw_twin_real(c, rp, r["suit"])
 		"coin":
 			for cn in a["coins"]:
 				if warn:

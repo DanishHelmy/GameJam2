@@ -7,8 +7,8 @@ extends RefCounted
 const KINDS := {
 	"Madame Clothilde": ["scissor", "pinfall"],
 	"Cinder": ["hammer", "anvil"],
-	"Fifi": ["rocks", "sprint", "mirror"],
-	"Gigi": ["rocks", "sprint", "mirror"],
+	"Fifi": ["rocks", "sprint"],
+	"Gigi": ["rocks", "sprint"],
 	"Mayor Sterling": ["coin", "money"],
 	"Dr. Aris": ["syringe", "splash"],
 	"Constable O'Malley": ["baton", "cuffs"],

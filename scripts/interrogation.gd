@@ -95,7 +95,7 @@ func _ready() -> void:
 	if npc == "Fifi" or npc == "Gigi":
 		speakers = ["Fifi", "Gigi"]            # the twins are one fight
 		twins = true
-		kinds = Barks.kinds_for("Fifi")                # rocks, twin sprint and the mirror prank
+		kinds = Barks.kinds_for("Fifi")                # rocks and twin sprint
 	else:
 		speakers = [npc]
 		kinds = Barks.kinds_for(npc)
@@ -248,7 +248,7 @@ func _process(delta: float) -> void:
 			spawn_timer = BASE_SPAWN / (mode["density"] * ramp) * rng.randf_range(0.8, 1.25)
 			if (k == "scissor" or k == "pinfall") and mode_id == "confront":
 				spawn_timer = maxf(spawn_timer, 2.8)        # HARD tailor: fewer scissors
-			if (k == "sprint" or k == "rocks" or k == "mirror") and mode_id == "confront":
+			if (k == "sprint" or k == "rocks") and mode_id == "confront":
 				spawn_timer = maxf(spawn_timer, 2.4)        # HARD: fast and small, but they come less often
 			if k == "dough" or k == "whirl":       # these dry up fast, so the next one comes sooner
 				spawn_timer = minf(spawn_timer, 0.9 / mode["density"])
