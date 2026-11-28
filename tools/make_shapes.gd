@@ -107,7 +107,12 @@ func limb(img: Image, x0: float, y0: float, x1: float, y1: float) -> void:
 
 
 ## Round face with an expression. expr: happy angry wink closed squint calm grin
+var force_expr := ""            # when set, every face is drawn with this expression (used for the worried set)
+
+
 func face(img: Image, cx: int, cy: int, expr: String, skin: Color = SKIN) -> void:
+	if force_expr != "":
+		expr = force_expr
 	ell(img, cx, cy, 8.0, 7.0, INK)
 	ell(img, cx, cy, 7.0, 6.0, skin)
 	px(img, cx - 5, cy + 2, BLUSH)
@@ -157,6 +162,21 @@ func face(img: Image, cx: int, cy: int, expr: String, skin: Color = SKIN) -> voi
 			px(img, cx - 1, cy + 3, INK)
 			px(img, cx, cy + 4, INK)
 			px(img, cx + 1, cy + 3, INK)
+		"worried":
+			rect(img, l, cy - 1, 2, 3, INK)                                   # wide, round eyes
+			rect(img, r - 1, cy - 1, 2, 3, INK)
+			px(img, l, cy - 1, Color.WHITE)
+			px(img, r - 1, cy - 1, Color.WHITE)
+			line(img, l - 3, cy - 3, l + 1, cy - 5, INK, 1)                   # brows raised and slanting UP toward the middle
+			line(img, r + 3, cy - 3, r - 1, cy - 5, INK, 1)
+			px(img, cx - 2, cy + 5, INK)                                      # a small, wobbly frown
+			px(img, cx - 1, cy + 4, INK)
+			px(img, cx, cy + 5, INK)
+			px(img, cx + 1, cy + 4, INK)
+			px(img, cx + 2, cy + 5, INK)
+			px(img, cx + 6, cy - 4, Color("8fd0ff"))                          # a drop of sweat on the forehead
+			px(img, cx + 6, cy - 3, Color("8fd0ff"))
+			px(img, cx + 5, cy - 3, Color("cdeefa"))
 
 
 func outline(img: Image) -> Image:
@@ -174,6 +194,9 @@ func outline(img: Image) -> Image:
 
 
 func save(img: Image, name: String) -> void:
+	if force_expr == "worried":
+		outline(img).save_png(OUT + "worried_" + name + ".png")
+		return
 	if walk_on:
 		frames_of[name] = frames_of.get(name, []) + [outline(img)]          # collect this phase for the walk sheet
 		return
@@ -467,6 +490,9 @@ func _init() -> void:
 		walk = ph
 		draw_all()
 	walk_on = false
+	force_expr = "worried"                        # the same characters, every one with a worried face
+	draw_all()
+	force_expr = ""
 	for n in frames_of:
 		var sheet := Image.create(W * 4, H, false, Image.FORMAT_RGBA8)
 		sheet.fill(Color(0, 0, 0, 0))

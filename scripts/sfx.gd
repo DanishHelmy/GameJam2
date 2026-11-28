@@ -17,13 +17,15 @@ const FILES := {
 	"blacksmith": "res://audio/Blacksmith.mp3",
 	"twins": "res://audio/Twins.mp3",
 	"collect": "res://audio/Truth node collect.mp3",
+	"step_grass": "res://audio/walk on grass.mp3",
+	"walk_stone": "res://audio/Walking on stone path.mp3",
 	"select": "res://audio/select between question or walk away.mp3",
 	"hit": "res://audio/Hit.mp3",
 	"shoot": "res://audio/Projectile spawning (pcm16).wav",
 	"lose": "res://audio/Game over.mp3",
 	"die": "res://audio/Die from not getting all truths.mp3",
 }
-const VOLUME_DB := {"menu": -6.0, "town": -9.0, "final": -7.0, "tailor": -8.0, "doctor": -8.0, "constable": -8.0, "fisherman": -8.0, "mayor": -8.0, "blacksmith": -8.0, "twins": -8.0, "collect": -2.0, "baker": -8.0, "select": -4.0, "hit": -2.0, "shoot": -10.0, "lose": -2.0, "die": -2.0}
+const VOLUME_DB := {"menu": -6.0, "town": -9.0, "final": -7.0, "tailor": -8.0, "doctor": -8.0, "constable": -8.0, "fisherman": -8.0, "mayor": -8.0, "blacksmith": -8.0, "twins": -8.0, "collect": -2.0, "step_grass": -9.0, "walk_stone": -9.0, "baker": -8.0, "select": -4.0, "hit": -2.0, "shoot": -10.0, "lose": -2.0, "die": -2.0}
 const POOL := 8                      # how many effects can overlap
 
 var _music := AudioStreamPlayer.new()
@@ -31,11 +33,15 @@ var _pool: Array = []
 var _cache := {}
 var _music_key := ""
 var _last_shoot := -1.0
+var _step_player := AudioStreamPlayer.new()      # the long stone-walking recording, looped while you walk on stone
+var _step_timer := 0.0
+var _stone_on := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_music)
+	add_child(_step_player)
 	for i in POOL:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -74,6 +80,42 @@ const FIGHTER_THEME := {
 
 func fighter_theme(npc: String) -> String:
 	return FIGHTER_THEME.get(npc, "")
+
+
+## Call every frame from the town. `speed` is how fast the player is moving (px/sec); `surface` is "grass" or "stone".
+## Grass: one short step sound, repeated at a rate that follows your speed. Stone: the long walking recording,
+## looping while you move and stopping when you stop.
+func walking(delta: float, speed: float, surface: String) -> void:
+	var moving := speed > 20.0
+	if not moving or surface != "stone":
+		if _stone_on:
+			_step_player.stop()
+			_stone_on = false
+	if not moving:
+		_step_timer = 0.0
+		return
+	if surface == "stone":
+		if not _stone_on:
+			var st := _stream("walk_stone")
+			if st != null:
+				if st is AudioStreamMP3:
+					(st as AudioStreamMP3).loop = true
+				_step_player.stream = st
+				_step_player.volume_db = VOLUME_DB.get("walk_stone", -9.0)
+				_step_player.play()
+				_stone_on = true
+		return
+	_step_timer -= delta
+	if _step_timer <= 0.0:
+		play("step_grass")
+		_step_timer = clampf(60.0 / maxf(speed, 1.0) * 1.6, 0.28, 0.6)      # faster walking = quicker steps
+
+
+func stop_walking() -> void:
+	if _stone_on:
+		_step_player.stop()
+		_stone_on = false
+	_step_timer = 0.0
 
 
 func stop_music() -> void:

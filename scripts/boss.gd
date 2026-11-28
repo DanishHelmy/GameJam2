@@ -277,17 +277,16 @@ func _draw_glass(p: Vector2) -> void:
 
 
 func _draw_face(font: Font, name: String, cx: float, col: Color, idx: int) -> void:
-	var y := 118.0 + sin(t * 3.0 + idx) * 3.0
-	draw_circle(Vector2(cx, y), 29.0, Color("3b2a3f"))
-	draw_circle(Vector2(cx, y), 26.0, col)
-	draw_circle(Vector2(cx - 9, y - 5), 3.5, Color.WHITE)
-	draw_circle(Vector2(cx + 9, y - 5), 3.5, Color.WHITE)
-	draw_circle(Vector2(cx - 9, y - 5), 1.8, Color.BLACK)
-	draw_circle(Vector2(cx + 9, y - 5), 1.8, Color.BLACK)
-	draw_line(Vector2(cx - 13, y - 13), Vector2(cx - 5, y - 10), Color("3b2a3f"), 2.0)
-	draw_line(Vector2(cx + 13, y - 13), Vector2(cx + 5, y - 10), Color("3b2a3f"), 2.0)
-	draw_circle(Vector2(cx, y + 10), 3.0 + 2.0 * absf(sin(t * 6.0 + idx)), Color("3b2a3f"))
-	Game.draw_bold(self, Vector2(cx - 52, y + 46), Game.display_name(name).get_slice(" ", Game.display_name(name).count(" ")), 104.0, 14)
+	var bob := sin(t * 3.0 + idx) * 3.0
+	var tx: Texture2D = Game.sprite(name, "worried" if t > 0.0 else "shape")
+	if tx == null:
+		draw_circle(Vector2(cx, 118.0), 26.0, col)
+	else:
+		var h := 70.0
+		var sz := Vector2(float(tx.get_width()) * h / float(tx.get_height()), h)
+		draw_circle(Vector2(cx, 160.0 + bob), sz.x * 0.38, Color(0, 0, 0, 0.3))
+		draw_texture_rect(tx, Rect2(Vector2(cx - sz.x / 2.0, 160.0 + bob - sz.y), sz), false)
+	Game.draw_bold(self, Vector2(cx - 52, 176.0), Game.display_name(name).get_slice(" ", Game.display_name(name).count(" ")), 104.0, 14)
 
 
 func _draw_dog(p: Vector2, running: bool) -> void:

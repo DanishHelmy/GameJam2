@@ -43,8 +43,27 @@ const DISPLAY := {
 
 ## Draw bold text on any CanvasItem: the emboldened font plus a dark drop shadow so it reads on any background.
 func draw_bold(c: CanvasItem, pos: Vector2, text: String, width: float, size: int, col: Color = Color.WHITE) -> void:
-	c.draw_string(bold_font, pos + Vector2(2, 2), text, HORIZONTAL_ALIGNMENT_CENTER, width, size, Color(0, 0, 0, 0.8))
+	# bold fill with a dark outline, so the name stands out on any background
+	var o := maxi(2, size / 8)
+	c.draw_string_outline(bold_font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, width, size, o * 2, Color("1b1220"))
 	c.draw_string(bold_font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, width, size, col)
+
+
+## Which character sprite (assets/art/shape_<name>.png, worried_<name>.png) each fighter uses.
+const SPRITE_OF := {
+	"Madame Clothilde": "tailor", "Cinder": "blacksmith", "Fifi": "fifi", "Gigi": "gigi", "Mayor Sterling": "mayor",
+	"Baker Barnaby": "baker", "Dr. Aris": "doctor", "Constable O'Malley": "constable", "Fisherman": "fisherman",
+}
+var _sprite_cache := {}
+
+
+## The character's picture: kind is "shape" (normal face) or "worried".
+func sprite(id: String, kind: String = "shape") -> Texture2D:
+	var key: String = kind + "_" + String(SPRITE_OF.get(id, ""))
+	if not _sprite_cache.has(key):
+		var path := "res://assets/art/%s.png" % key
+		_sprite_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return _sprite_cache[key]
 
 
 func display_name(id: String) -> String:
@@ -57,7 +76,7 @@ func display_title(id: String) -> String:
 
 ## "Gilly, The Fisherman" with the name in bold for RichTextLabel (BBCode).
 func bold_name(id: String) -> String:
-	return "[b]%s[/b], %s" % [display_name(id), display_title(id)]
+	return "[outline_size=7][outline_color=#1b1220][b]%s[/b][/outline_color][/outline_size], %s" % [display_name(id), display_title(id)]
 
 
 const ORDER := ["Madame Clothilde", "Cinder", "Fifi", "Mayor Sterling", "Baker Barnaby", "Dr. Aris", "Constable O'Malley", "Fisherman"]

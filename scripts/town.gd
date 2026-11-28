@@ -51,6 +51,8 @@ var pet_moving := false
 var camera := Camera2D.new()
 var hud := Label.new()
 var frame := ColorRect.new()      # white border of the dialogue box
+var tag := Label.new()            # "who you are talking to", sits on the top edge of the box
+var speaker := ""                 # id of the fighter talking, or "" for narration
 var box := ColorRect.new()        # black inside
 const BOX_SIZE := Vector2(820, 300)
 const MENU_W := 250.0
@@ -173,6 +175,15 @@ func _ready() -> void:
 	frame.position = (Vector2(1152, 648) - frame.size) / 2.0
 	frame.visible = false
 	ui.add_child(frame)
+	tag.position = Vector2(26, -22)
+	tag.size = Vector2(420, 40)
+	tag.add_theme_font_override("font", Game.bold_font)
+	tag.add_theme_font_size_override("font_size", 28)
+	tag.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	tag.add_theme_color_override("font_outline_color", Color("1b1220"))
+	tag.add_theme_constant_override("outline_size", 8)
+	tag.visible = false
+	frame.add_child(tag)
 	box.color = Color(0, 0, 0, 1.0)
 	box.position = Vector2(6, 6)
 	box.size = BOX_SIZE
@@ -503,6 +514,10 @@ func _front_cell() -> Vector2i:
 
 # ---------------------------------------------------------------- loop
 
+func _exit_tree() -> void:
+	Sfx.stop_walking()                    # never carry footsteps into a fight
+
+
 func _process(delta: float) -> void:
 	t += delta
 	if player_light != null:
@@ -522,6 +537,8 @@ func _process(delta: float) -> void:
 		pet_moving = pet_pos.distance_to(want) > 4.0
 		pet_pos = pet_pos.move_toward(want, maxf(vel.length(), 140.0) * 1.15 * delta)
 
+	if menu_open or in_dialogue:
+		Sfx.stop_walking()
 	if menu_open:
 		_menu_input(space_pressed)
 		_bounce_menu()
@@ -543,6 +560,8 @@ func _process(delta: float) -> void:
 	moving = vel.length() > 8.0
 	_move_body(vel * delta)
 	cell = Vector2i(int(floor(ppos.x / TILE)), int(floor(ppos.y / TILE)))
+	var under: String = ground[clampi(cell.y, 0, H - 1)][clampi(cell.x, 0, W - 1)]
+	Sfx.walking(delta, vel.length(), "stone" if under in ["p", "c", "k"] else "grass")
 	if space_pressed:
 		_interact(_front_cell())
 	# The camera glides after the player so there's no snap, then clamps to the map.
@@ -567,19 +586,19 @@ func _interact(c: Vector2i) -> void:
 		_interrogate(npc)
 	elif _inside(c):
 		match obj[c.y][c.x]:
-			"K": _say("The clocktower. The sun glints off the clock face, but something below it hums. The door is bricked shut... for now.")
+			"K": _say("The clocktower. Moonlight glints off the clock face, but something below it hums. The door is bricked shut... for now.")
 			"F": _say("The fountain has stopped. The water is perfectly still, even in the breeze.")
 			"D": _say("The door is shut. Nobody answers, though you could swear the curtain moved.")
 			"G": _say("A weathered headstone. Fresh flowers lie on it. Too fresh.")
-			"S": _say("A market stall in the sunshine. Nobody is minding it.")
+			"S": _say("A market stall under the lamplight. Nobody is minding it.")
 			"H": _say("A cheerful little house. All the curtains are drawn.")
 		if ground[c.y][c.x] == "w":
-			_say("Calm, sparkling water. The pier is the only way out.")
+			_say("Calm, black water. The pier is the only way out.")
 
 
 func _interrogate(npc: String) -> void:
 	if Game.cracked.has(npc):
-		_say("%s: \"I've told you everything. Please. Go to the tower.\"" % Game.bold_name(npc))
+		_say("\"I've told you everything. Please. Go to the tower.\"", npc)
 		return
 	_open_menu(npc)
 
@@ -593,6 +612,7 @@ func _start_boss() -> void:
 func _open_menu(npc: String) -> void:
 	menu_open = true
 	menu_stage = "main"
+	_set_speaker(npc)
 	menu_npc = npc
 	menu_idx = 0
 	menu_pick = 0
@@ -706,6 +726,7 @@ func _menu_input(space_pressed: bool) -> void:
 			for lab in menu_labels:
 				lab.visible = false
 			frame.visible = false
+			_set_speaker("")
 			return
 		if choice == "ASK FOR A TREAT":
 			menu_open = false
@@ -713,7 +734,7 @@ func _menu_input(space_pressed: bool) -> void:
 				lab.visible = false
 			Game.treat_asked = true
 			Game.has_dog_treat = true
-			_say("\"A treat? Oh, of course, dear!\" Barnaby rummages under the counter and presses something into your hand. It's a crunchy, bone-shaped biscuit. \"...Dog treat. Wrong tray. Well. Somebody in town might like it.\"\n\n[You received: DOG TREAT]")
+			_say("\"A treat? Oh, of course, dear!\" Barnaby rummages under the counter and presses something into your hand. It's a crunchy, bone-shaped biscuit. \"...Dog treat. Wrong tray. Well. Somebody in town might like it.\"\n\n[You received: DOG TREAT]", "Baker Barnaby")
 			_refresh_hud()
 			return
 		menu_stage = "pick"
@@ -743,7 +764,7 @@ func _finish_interrogation() -> void:
 	if r["success"]:
 		Game.cracked[npc] = true
 		if npc == "Fifi":
-			msg = "%s: \"%s\"" % [Game.bold_name(npc), d["lines"][0]]
+			msg = "\"%s\"" % d["lines"][0]
 		else:
 			msg = "%s (%s): \"%s\"" % [npc, d["who"], d["lines"][0]]
 		if Game.pet_found:
@@ -751,19 +772,30 @@ func _finish_interrogation() -> void:
 		if Game.all_cracked():
 			msg += "\n\nThe bell tolls. Every townsperson walks toward the CLOCKTOWER, humming in unison. Follow them."
 	else:
-		msg = "[b]%s[/b] clams up. \"I've said all I'm going to say.\" You can try again." % Game.display_name(npc)
-	_say(msg)
+		msg = "\"I've said all I'm going to say.\" (%s clams up. You can try again.)" % Game.display_name(npc)
+	_say(msg, npc)
 	_refresh_hud()
 
 
-func _say(msg: String) -> void:
+func _say(msg: String, who: String = "") -> void:
 	text.text = "[center]" + msg + "\n\n[Space][/center]"
+	_set_speaker(who)
 	frame.visible = true
 	in_dialogue = true
 
 
+## Show who you are talking to on the top edge of the dialogue box ("" hides it, for narration).
+func _set_speaker(id: String) -> void:
+	speaker = id
+	tag.visible = id != ""
+	if id != "":
+		tag.text = "%s, %s" % [Game.display_name(id), Game.display_title(id)]
+
+
 func _end_dialogue() -> void:
 	frame.visible = false
+	tag.visible = false
+	speaker = ""
 	in_dialogue = false
 
 

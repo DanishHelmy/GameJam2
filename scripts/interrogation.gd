@@ -273,23 +273,27 @@ func _draw_glass(p: Vector2) -> void:
 
 func _draw_speaker(font: Font, name: String, cx: float, col: Color, talking: bool) -> void:
 	var bob := sin(t * 3.0 + cx) * 3.0
-	var y := 120.0 + bob
-	draw_circle(Vector2(cx + 3, y + 4), 46.0, Color(0, 0, 0, 0.4))
-	draw_circle(Vector2(cx, y), 46.0, Color("3b2a3f"))
-	draw_circle(Vector2(cx, y), 42.0, col)
-	var mouth := 6.0 + (4.0 * absf(sin(t * 14.0)) if talking else 0.0)
-	var worry := clampf(meter / 100.0, 0.0, 1.0)         # they sweat as the Truth Meter rises
-	draw_circle(Vector2(cx - 14, y - 8), 5.0, Color.WHITE)
-	draw_circle(Vector2(cx + 14, y - 8), 5.0, Color.WHITE)
-	draw_circle(Vector2(cx - 14 + sin(t) * 1.5, y - 8), 2.5, Color.BLACK)
-	draw_circle(Vector2(cx + 14 + sin(t) * 1.5, y - 8), 2.5, Color.BLACK)
-	draw_line(Vector2(cx - 20, y - 20 - worry * 5), Vector2(cx - 8, y - 17), Color("3b2a3f"), 3.0)
-	draw_line(Vector2(cx + 20, y - 20 - worry * 5), Vector2(cx + 8, y - 17), Color("3b2a3f"), 3.0)
-	draw_circle(Vector2(cx, y + 16), mouth, Color("3b2a3f"))
-	if worry > 0.5:
-		draw_circle(Vector2(cx + 34, y - 20 + fmod(t * 40.0, 24.0)), 3.5, Color(0.5, 0.8, 1.0))
-	Game.draw_bold(self, Vector2(cx - 80, y + 64), Game.display_name(name) if Game.NPCS.has(name) else name, 160.0, 20)
-	draw_string(font, Vector2(cx - 80, y + 82), Game.display_title(name) if Game.NPCS.has(name) else "", HORIZONTAL_ALIGNMENT_CENTER, 160.0, 13, Color(1, 1, 1, 0.75))
+	var talk_hop := absf(sin(t * 14.0)) * 4.0 if talking else 0.0
+	var worry := clampf(meter / 100.0, 0.0, 1.0)         # they get more worried as the Truth Meter rises
+	var kind := "worried" if (worry > 0.33 or mode_id == "confront") else "shape"
+	var tx: Texture2D = Game.sprite(name, kind)
+	var feet_y := 168.0 + bob
+	if tx != null:
+		var h := 124.0
+		var sz := Vector2(float(tx.get_width()) * h / float(tx.get_height()), h)
+		draw_circle(Vector2(cx, feet_y - sz.y * 0.5), sz.y * 0.62, Color(0.55, 0.6, 0.8, 0.22))     # soft halo
+		draw_circle(Vector2(cx, feet_y - sz.y * 0.5), sz.y * 0.46, Color(0.7, 0.75, 0.95, 0.18))
+		draw_circle(Vector2(cx, feet_y - 2.0), sz.x * 0.38, Color(0, 0, 0, 0.35))
+		var shake := Vector2(sin(t * 40.0), 0.0) * 2.0 * maxf(0.0, worry - 0.5) * 2.0      # they tremble near the end
+		draw_texture_rect(tx, Rect2(Vector2(cx - sz.x / 2.0, feet_y - sz.y - talk_hop) + shake, sz), false)
+	else:
+		draw_circle(Vector2(cx, 120.0), 42.0, col)                                      # fallback if a sprite is missing
+	# The twins share a title but each has their own name; everyone else uses the display table.
+	var twin := name == "Fifi" or name == "Gigi"
+	var label := name if twin else (Game.display_name(name) if Game.NPCS.has(name) else name)
+	var title := "The Poodle Twins" if twin else (Game.display_title(name) if Game.NPCS.has(name) else "")
+	Game.draw_bold(self, Vector2(cx - 90, 192.0), label, 180.0, 20)
+	draw_string(font, Vector2(cx - 90, 210.0), title, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 13, Color(1, 1, 1, 0.75))
 
 
 func _draw() -> void:
