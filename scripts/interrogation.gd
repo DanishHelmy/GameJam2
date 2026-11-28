@@ -55,12 +55,15 @@ var spoke_marks := [false, false]
 var twins := false                       # Fifi & Gigi: two speakers, each with their own bubble and mood
 var tline := ["", ""]                    # what each twin's bubble says
 var tline_t := [0.0, 0.0]                # seconds since each bubble started typing
+var smood := ""                          # a lone fighter's reaction face: "grin" / "worried"
+var smood_t := 0.0
 var tmood := ["", ""]                    # "" (normal) / "grin" (evil smile) / "worried"
 var tmood_t := [0.0, 0.0]                # seconds left on the current mood
 var bursts: Array = []
 var box_glow := 0.0
 var state := "playing"       # playing / won / lost
 var end_t := 0.0
+var tutorial := not Game.tutorial_seen   # first fight: a how-to-play screen before anything starts
 var remaining := 0                       # how many people are still left to question after this win
 var rng := RandomNumberGenerator.new()
 var space_was_down := true
@@ -132,6 +135,11 @@ func _twin_say(i: int, text: String) -> void:
 ## Both twins react at once: "hit" = an attack landed (evil grin), "truth" = you captured a Truth Node (worried).
 func _twins_react(kind: String) -> void:
 	if not twins:
+		smood = "grin" if kind == "hit" else "worried"       # everyone else: their own line and face
+		smood_t = 2.6
+		var txt := Barks.react_line(npc, kind, rng)
+		if txt != "":
+			_say_now(txt)
 		return
 	for i in 2:
 		tmood[i] = "grin" if kind == "hit" else "worried"
@@ -150,6 +158,12 @@ func _process(delta: float) -> void:
 	for bu in bursts:
 		Burst.update(bu, delta)
 	bursts = bursts.filter(func(bu): return not bu["dead"])
+	if tutorial:
+		if space_pressed:
+			tutorial = false
+			Game.tutorial_seen = true
+		queue_redraw()
+		return
 	if state != "playing":
 		end_t += delta
 		if end_t > 0.5 and space_pressed:
@@ -167,6 +181,9 @@ func _process(delta: float) -> void:
 		if tmood_t[i] <= 0.0:
 			tmood[i] = ""
 	invuln = maxf(0.0, invuln - delta)
+	smood_t = maxf(0.0, smood_t - delta)
+	if smood_t <= 0.0:
+		smood = ""
 	pulse_cd = maxf(0.0, pulse_cd - delta)
 	if line_t > 4.2 and not (twins and tmood_t[0] > 0.0):       # a twin's reaction is never cut off by chatter
 		_next_line()
@@ -347,6 +364,27 @@ func _draw_truth_card(font: Font) -> void:
 		draw_string(font, Vector2(0, 470), "Press SPACE", HORIZONTAL_ALIGNMENT_CENTER, 1152.0, 20, Color(1, 1, 1, blink))
 
 
+## Shown once, before the very first fight: how to dodge and what the controls are.
+func _draw_tutorial(font: Font) -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(1152, 648)), Color(0.02, 0.01, 0.05, 0.96))
+	Game.draw_bold(self, Vector2(0, 110), "HOW TO PLAY", 1152.0, 56, Color(1.0, 0.92, 0.5))
+	var lines := [
+		["DODGE", "Stay inside the box and dodge everything they throw at you.", Color(1, 0.45, 0.5)],
+		["MOVE", "WASD or Arrow Keys move your magnifying glass (diagonals too).", Color.WHITE],
+		["PULSE", "SPACE or Click pulses the glass. Use it on a green Truth Node.", Color(0.4, 1.0, 0.55)],
+		["WIN", "Fill the TRUTH bar before the clock runs out.", Color(0.4, 1.0, 0.55)],
+		["LOSE", "Every hit costs 1 HP. Lose them all and they clam up.", Color(1, 0.45, 0.5)],
+	]
+	var y := 200.0
+	for l in lines:
+		Game.draw_bold(self, Vector2(140, y), l[0], 160.0, 28, l[2])
+		draw_string(font, Vector2(300, y), l[1], HORIZONTAL_ALIGNMENT_LEFT, 740.0, 22, Color.WHITE)
+		y += 62.0
+	var blink := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 1000.0 * 4.0)
+	draw_string(font, Vector2(0, 580), "Press SPACE to begin", HORIZONTAL_ALIGNMENT_CENTER, 1152.0, 26, Color(1, 1, 1, blink))
+
+
 func _draw_speaker(font: Font, name: String, cx: float, col: Color, talking: bool, mood: String = "") -> void:
 	var bob := sin(t * 3.0 + cx) * 3.0
 	var talk_hop := absf(sin(t * 14.0)) * 4.0 if talking else 0.0
@@ -420,7 +458,7 @@ func _draw() -> void:
 		var talking := i == who_speaks and state == "playing" and line_t < 2.5
 		if twins:
 			talking = state == "playing" and float(tline_t[i]) < 2.5 and String(tline[i]) != ""
-		_draw_speaker(font, s, cx, Game.NPCS[s]["color"] if Game.NPCS.has(s) else Color(0.6, 0.8, 0.9), talking, String(tmood[i]) if twins else "")
+		_draw_speaker(font, s, cx, Game.NPCS[s]["color"] if Game.NPCS.has(s) else Color(0.6, 0.8, 0.9), talking, String(tmood[i]) if twins else (smood if state == "playing" else ""))
 	if twins:
 		_draw_twin_bubbles(font)
 	else:
@@ -471,6 +509,8 @@ func _draw() -> void:
 	draw_string(font, Vector2(BOX.position.x, y + 56), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
 	if Game.pet_found:
 		draw_string(font, Vector2(BOX.position.x + 250, y + 28), "Dog shield: %s" % ("READY" if shield_ready else "..."), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.5, 0.9, 1.0))
+	if tutorial:
+		_draw_tutorial(font)
 	if state == "won":
 		_draw_truth_card(font)
 	elif state == "lost":

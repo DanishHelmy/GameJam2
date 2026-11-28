@@ -98,6 +98,27 @@ static func crack_for(npc: String) -> Array:
 ## Reactions inside the fight. Only the twins have them: when an attack lands on you they grin evilly,
 ## and when you capture a Truth Node they get worried. Each twin has their own voice.
 const REACT := {
+	"Madame Clothilde": {
+		"hit": ["Snip! A perfect fit, darling.", "Oh, did I nick you? How clumsy~", "Hold still, the hem isn't done!"],
+		"truth": ["Don't pull that thread!", "Careful... that seam is holding everything.", "You're unravelling it, darling!"]},
+	"Cinder": {
+		"hit": ["Struck true.", "Feel that? That's iron.", "Heh. Tempered you."],
+		"truth": ["Put that down. It's not cooled yet.", "...You're hitting something real.", "Stop. Not that question."]},
+	"Mayor Sterling": {
+		"hit": ["Fined! Pay at the door.", "Hush money has a sharp edge.", "Ha ha! Budget cuts!"],
+		"truth": ["That's... a private ledger!", "Who told you about that account?!", "Not for the press, not for anyone!"]},
+	"Baker Barnaby": {
+		"hit": ["Fresh out of the oven, dear!", "Rolled you right out!", "Hee hee, flat as a pancake."],
+		"truth": ["Not the bread! Don't look at the bread!", "Oh dear, oh dear, oh dear...", "I didn't say that. I didn't!"]},
+	"Dr. Aris": {
+		"hit": ["Just a small prick. Relax.", "Excellent. Right on schedule.", "The dosage was perfectly calibrated."],
+		"truth": ["...That was not in your chart.", "You were not meant to find that.", "Impossible. Who told you?"]},
+	"Constable O'Malley": {
+		"hit": ["Resisting! Noted in the report.", "Official procedure, I'm afraid.", "Ha! Direct hit, regulation style."],
+		"truth": ["That's... outside my jurisdiction!", "Er, lose that form, would you?", "I never filed that. Honest."]},
+	"Fisherman": {
+		"hit": ["Hooked you. Sorry, friend.", "Splash! Told you, wrong water.", "Heh. Slippery one, aren't you?"],
+		"truth": ["Don't dig there. Please.", "The water... it noticed that.", "I can't be seen talking about this."]},
 	"Fifi": {
 		"hit": ["Hee hee hee! Gotcha!", "Ooh, that must have stung~", "Right in the bullseye!", "We throw SO well, don't we?"],
 		"truth": ["Wait, no! Don't look at that!", "Gigi, she's getting close!", "Th-that's not what it looks like!", "Stop! Stop being clever!"]},

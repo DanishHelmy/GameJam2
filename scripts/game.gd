@@ -14,7 +14,7 @@ const FINAL_BOSS_CELL := Vector2i(38, 15)    # in front of the clocktower
 const NPCS := {
 	"Madame Clothilde": {"who": "spider seamstress", "color": Color(0.55, 0.2, 0.55), "cell": Vector2i(19, 13),
 		"lie": true, "lines": ["Darling, a doctor ordered forty black coats, all in one size. Sleepers' sizes. Your brother measured for one, once."]},
-	"Cinder": {"who": "salamander blacksmith", "color": Color(0.9, 0.35, 0.15), "cell": Vector2i(48, 23),
+	"Cinder": {"who": "salamander blacksmith", "color": Color(0.9, 0.35, 0.15), "cell": Vector2i(44, 17),
 		"lie": true, "lines": ["I forged a cellar key for the clocktower. A.A. paid in advance. I never asked what for."]},
 	"Fifi": {"who": "twin gossips", "color": Color(0.9, 0.6, 0.8), "cell": Vector2i(40, 32),
 		"lie": true, "lines": ["He's beneath the clocktower, with all the missing! Don't tell Gigi we told you!"]},
@@ -166,6 +166,7 @@ var player_facing := Vector2i.DOWN
 var elapsed := 0.0                  # seconds into the day; drives the sky
 var cracked := {}                   # npc name -> true once their interrogation is won
 var attempts := {}                  # npc name -> times you've tried
+var tutorial_seen := false          # the how-to-play screen has been shown once
 var pet_found := false              # sidequest: the dog is tamed and follows you
 var has_dog_treat := false          # the baker gave you a dog treat (spent when you tame the dog)
 var treat_asked := false            # you already asked the baker for a treat

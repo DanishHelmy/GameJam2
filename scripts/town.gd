@@ -27,7 +27,7 @@ const HOUSES := [
 	["house_c", 15, 32, 4, 2],                       # the baker's shop, lower left
 	["bld_clinic", 38, 24, 4, 2],                    # the doctor's clinic, east
 	["bld_twins", 38, 31, 5, 2],                     # the poodle twins' house, south-east
-	["house_e", 46, 22, 4, 2],                       # the blacksmith, far east, below the east road
+	["house_e", 42, 16, 4, 2],                       # the blacksmith, at the end of the east path beside the clocktower
 	# the little houses scattered around (as in the picture)
 	["house_d", 11, 8, 3, 2], ["house_b", 9, 14, 3, 2], ["house_b", 11, 27, 3, 2],
 	["house_d", 43, 25, 3, 2],
@@ -43,7 +43,7 @@ const LANDMARKS := [
 	{"label": "CLOCKTOWER", "sprite": "clocktower", "cx": 38.5, "bottom": 14.0, "color": Color(1.0, 0.9, 0.5), "shop": false},
 	{"label": "BAKERY", "sprite": "house_c", "cx": 17.0, "bottom": 32.0, "color": Color(1.0, 0.75, 0.3), "shop": true},
 	{"label": "TAILOR", "sprite": "house_a", "cx": 19.0, "bottom": 12.0, "color": Color(1.0, 0.45, 0.8), "shop": true},
-	{"label": "BLACKSMITH", "sprite": "house_e", "cx": 48.0, "bottom": 22.0, "color": Color(1.0, 0.55, 0.25), "shop": true},
+	{"label": "BLACKSMITH", "sprite": "house_e", "cx": 44.0, "bottom": 16.0, "color": Color(1.0, 0.55, 0.25), "shop": true},
 	{"label": "PIER", "sprite": "", "cx": 30.0, "bottom": 37.0, "color": Color(0.5, 0.85, 1.0), "shop": false},
 ]
 const DOG_NEAR := 170.0                 # how close you must be for the dog to bark and its prompt to show
@@ -321,8 +321,7 @@ func _build_map() -> void:
 	_road(Vector2i(17, 25), Vector2i(17, 31))        # police -> down to the baker
 	_road(Vector2i(17, 31), Vector2i(29, 31))        # baker -> the south road
 	_road(Vector2i(34, 17), Vector2i(47, 17))        # east: plaza -> the blacksmith
-	_road(Vector2i(44, 17), Vector2i(44, 23))        # down the west side of the forge
-	_road(Vector2i(44, 22), Vector2i(48, 22))        # and along the front of it, to the door
+	_road(Vector2i(44, 17), Vector2i(44, 16))        # up to the forge door
 	_road(Vector2i(40, 17), Vector2i(40, 24))        # down from the east road to the tile in front of the clinic's door
 	_road(Vector2i(30, 32), Vector2i(44, 32))        # the lower east road, running in FRONT of the twins' house
 	_road(Vector2i(44, 24), Vector2i(44, 32))        # a link up the east side, past the clinic
@@ -339,7 +338,7 @@ func _build_map() -> void:
 		_thing(h[0], (x + tw / 2.0) * TILE, yb * TILE, BIG_SCALE.get(h[0], S))
 		_path_to_road(x + tw / 2, yb)
 	# Worn dirt patches in front of the shops (the picture has these by the bakery, tailor, forge and twins).
-	for patch in [Rect2i(15, 32, 5, 3), Rect2i(17, 12, 5, 2), Rect2i(46, 22, 5, 3), Rect2i(37, 31, 6, 3)]:
+	for patch in [Rect2i(15, 32, 5, 3), Rect2i(17, 12, 5, 2), Rect2i(42, 16, 5, 2), Rect2i(37, 31, 6, 3)]:
 		for yy in range(patch.position.y, patch.end.y):
 			for xx in range(patch.position.x, patch.end.x):
 				if ground[yy][xx] == "g" and obj[yy][xx] == "":
@@ -458,7 +457,7 @@ func _build_night() -> void:
 		_add_glow(Vector2(wx, wy), 60.0 + tw * 10.0, WINDOW_LIGHT, 0.7)
 	for l in LAMPS:                                     # a pool of light under each street lamp
 		_add_glow(Vector2((l.x + 0.5) * TILE, (l.y + 0.3) * TILE), 105.0, WINDOW_LIGHT, 0.85)
-	_add_glow(Vector2(48.5 * TILE, 21.0 * TILE), 130.0, Color(1.0, 0.5, 0.2), 1.2)     # the forge's fire
+	_add_glow(Vector2(44.5 * TILE, 15.0 * TILE), 130.0, Color(1.0, 0.5, 0.2), 1.2)     # the forge's fire
 	player_light = _add_glow(ppos, 130.0, Color(1.0, 0.82, 0.5), 0.75)                 # the investigator's lantern
 
 
@@ -481,6 +480,10 @@ func _npc_at(c: Vector2i) -> String:
 	for n in Game.NPCS:
 		if Game.NPCS[n]["cell"] == c or (n == "Fifi" and c == Game.NPCS[n]["cell"] + Vector2i(1, 0)):
 			return n
+		if n == "Fisherman":           # Gilly is out in the boat: any tile touching it counts
+			var d: Vector2i = c - Game.NPCS[n]["cell"]
+			if absi(d.x) <= 1 and absi(d.y) <= 1:
+				return n
 	return ""
 
 
