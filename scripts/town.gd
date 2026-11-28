@@ -623,14 +623,17 @@ func _interact(c: Vector2i) -> void:
 	if Game.all_cracked() and (c == Game.FINAL_BOSS_CELL or c == Game.FINAL_BOSS_CELL + Vector2i(1, 0)):
 		_start_boss()
 	elif _pet_here(c):
+		Sfx.play("bark")                       # talking to the dog always gets a bark
 		if Game.has_dog_treat:
 			Game.pet_found = true
 			Game.has_dog_treat = false
 			pet_pos = _center(Game.PET_CELL)
 			_refresh_hud()
-			_say("You hold out the biscuit. The dog freezes, ears up, tail going. It creeps out of the dumpster, takes the treat gently, and leans against your leg. Your brother's old dog. It's yours now.\n\n[SIDEKICK: it shields you, and in the final fight it frees up to %d sleepers.]" % Game.DOG_HELPS)
+			_say("You hold out the biscuit. Rufus freezes, ears up, tail going. It creeps out of the dumpster, takes the treat gently, and leans against your leg. Your brother's old dog, Rufus. He's yours now.\n\n[SIDEKICK: it shields you, and in the final fight it frees up to %d sleepers.]" % Game.DOG_HELPS)
 		else:
-			_say("A scruffy dog is rummaging inside a dumpster. When you step close, it bolts a few paces and growls, tail tucked. It wants food, not a stranger. Maybe somebody in town has a treat.")
+			_say("WOOF! A scruffy dog is rummaging inside a dumpster. When you step close, it bolts a few paces and growls, tail tucked. It wants food, not a stranger. Maybe somebody in town has a treat.
+
+(The collar tag reads: RUFUS.)")
 	elif npc != "":
 		_interrogate(npc)
 	elif _inside(c):
@@ -816,7 +819,7 @@ func _finish_interrogation() -> void:
 		# (the clue about the tower), and a note when everyone has been questioned.
 		msg = "\"%s\"" % d["lines"][0]
 		if Game.pet_found:
-			msg += "\n\n(Your dog's tail droops. Even they sound sorry.)"
+			msg += "\n\n(Rufus's tail droops. Even they sound sorry.)"
 		if Game.all_cracked():
 			msg += "\n\nThe bell tolls. Every townsperson walks toward the CLOCKTOWER, humming in unison. Follow them."
 	else:

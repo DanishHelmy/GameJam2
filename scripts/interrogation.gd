@@ -508,7 +508,7 @@ func _draw() -> void:
 	var tip := "%s  |  Move: WASD/Arrows   Pulse: SPACE or click on a green Truth Node" % mode["label"]
 	draw_string(font, Vector2(BOX.position.x, y + 56), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
 	if Game.pet_found:
-		draw_string(font, Vector2(BOX.position.x + 250, y + 28), "Dog shield: %s" % ("READY" if shield_ready else "..."), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.5, 0.9, 1.0))
+		draw_string(font, Vector2(BOX.position.x + 250, y + 28), "Rufus shield: %s" % ("READY" if shield_ready else "..."), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.5, 0.9, 1.0))
 	if tutorial:
 		_draw_tutorial(font)
 	if state == "won":

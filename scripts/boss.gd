@@ -231,7 +231,7 @@ func _update_dog(delta: float) -> void:
 					dog_wait = 4.0
 					if dog_helped >= Game.DOG_HELPS:
 						dog_state = "leave"
-						_say("* The dog gives one last bark, then bolts out of the box. It has done all it can.")
+						_say("* Rufus gives one last bark, then bolts out of the box. It has done all it can.")
 						shield_ready = false      # it takes its shield with it
 					else:
 						dog_state = "follow"
@@ -365,7 +365,7 @@ func _draw() -> void:
 	draw_rect(Rect2(BOX.position.x + 150, y + 14, 250, 16), Color(0.15, 0.15, 0.15))
 	draw_rect(Rect2(BOX.position.x + 150, y + 14, 2.5 * meter, 16), Color(0.4, 0.9, 1.0))
 	draw_rect(Rect2(BOX.position.x + 150, y + 14, 250, 16), Color.WHITE, false, 2.0)
-	draw_string(font, Vector2(BOX.position.x, y + 56), "Move: WASD/Arrows   Pulse: SPACE over a glowing cage   Freed: %d / 8%s" % [freed, ("   Dog helps left: %d" % (Game.DOG_HELPS - dog_helped)) if Game.pet_found and dog_helped < Game.DOG_HELPS else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
+	draw_string(font, Vector2(BOX.position.x, y + 56), "Move: WASD/Arrows   Pulse: SPACE over a glowing cage   Freed: %d / 8%s" % [freed, ("   Rufus helps left: %d" % (Game.DOG_HELPS - dog_helped)) if Game.pet_found and dog_helped < Game.DOG_HELPS else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.7, 0.7, 0.7))
 	if state == "intro":
 		draw_string(font, Vector2(BOX.position.x, 636), "FINAL CONFRONTATION - press SPACE", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.3))
 	elif state == "won":
