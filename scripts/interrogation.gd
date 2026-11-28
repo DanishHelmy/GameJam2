@@ -61,8 +61,9 @@ var space_was_down := true
 
 func _ready() -> void:
 	Sfx.stop_music()
-	if Game.pending_npc == "Baker Barnaby":
-		Sfx.music("baker")          # the baker has his own theme
+	var theme := Sfx.fighter_theme(Game.pending_npc)
+	if theme != "":
+		Sfx.music(theme)            # every fighter with a track plays it
 	npc = Game.pending_npc if Game.NPCS.has(Game.pending_npc) else "Dr. Aris"     # fallback when run standalone
 	Game.pending_npc = npc
 	mode_id = Game.pending_mode if Game.MODES.has(Game.pending_mode) else "probe"
@@ -242,6 +243,7 @@ func _update_node(delta: float) -> void:
 	if got:
 		meter = minf(100.0, meter + mode["gain"])
 		bursts.append(Burst.make(BOX.position + node_pos, "+TRUTH", Color(0.3, 1.0, 0.45), rng))
+		Sfx.play("collect")
 		box_glow = 1.0
 		shake = maxf(shake, 0.12)
 		node_active = false

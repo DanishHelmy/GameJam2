@@ -60,7 +60,7 @@ var space_was_down := true
 
 
 func _ready() -> void:
-	Sfx.stop_music()
+	Sfx.music("final")
 	rng.randomize()
 	soul = BOX.size / 2.0
 	shield_ready = Game.pet_found
@@ -194,6 +194,7 @@ func _process(delta: float) -> void:
 func _free_cage(label: String) -> void:
 	freed += 1
 	bursts.append(Burst.make(BOX.position + cage_pos, label, Color(0.45, 0.9, 1.0), rng))
+	Sfx.play("collect")
 	box_glow = 1.0
 	shake = maxf(shake, 0.12)
 	meter = minf(100.0, meter + FREE_GAIN)

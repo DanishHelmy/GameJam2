@@ -73,7 +73,7 @@ func _t(n: String) -> Texture2D:
 
 
 func _ready() -> void:
-	Sfx.stop_music()                   # the town has no theme yet; stop the title music
+	Sfx.music("town")
 	_build_map()
 	cell = Game.player_cell
 	facing = Game.player_facing
@@ -702,7 +702,7 @@ func _draw() -> void:
 			draw_string(font, gp + Vector2(-70, -34), "Press SPACE to face them", HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color(1, 0.9, 0.3))})
 
 	# Sidekick dog (sprite from assets/art/dog_sheet.png).
-	var dp := (_center(Game.PET_CELL) + Vector2(26, -30)) if not Game.pet_found else pet_pos     # tucked against the dumpster
+	var dp := (_center(Game.PET_CELL) + Vector2(24, -26)) if not Game.pet_found else pet_pos     # tucked against the dumpster
 	var scared := false
 	var dpose := DogSprite.Pose.STAND
 	var face_right := false
@@ -717,7 +717,7 @@ func _draw() -> void:
 		dpose = DogSprite.Pose.WALK if pet_moving else (DogSprite.Pose.WAG if int(t * 0.5) % 3 == 0 else DogSprite.Pose.STAND)
 		face_right = (ppos.x > pet_pos.x + 1.0) if pet_moving else (ppos.x > pet_pos.x)
 	var dfeet := dp + Vector2(0, 18)
-	items.append({"y": dfeet.y, "f": func(): DogSprite.draw(self, dfeet, dpose, t, face_right, 3.0)})
+	items.append({"y": dfeet.y, "f": func(): DogSprite.draw(self, dfeet, dpose, t, face_right, 2.0)})
 
 	# Player (placeholder).
 	var pp := ppos
