@@ -14,7 +14,7 @@ const ACCEL := 1500.0        # how fast you speed up
 const FRICTION := 1900.0     # how fast you stop
 const BODY := 13.0           # collision radius of the player, in pixels
 const ART := "res://assets/art/"
-const WALK := ["g", "p", "c", "m", "s", "k"]
+const WALK := ["g", "p", "c", "m", "s", "k", "d"]
 
 # sprite, left tile x, bottom tile row (door step row), width in tiles
 # sprite, left tile x, door-step row, width in tiles. The original cottages (tools/make_objects.gd).
@@ -33,6 +33,19 @@ const HOUSES := [
 	["house_d", 43, 25, 3, 2],
 ]
 
+## Main buildings: where the marker floats, its label, and the colour of the marker. `shop` buildings also get a
+## hanging signboard on the wall. Positions are the building's door tile.
+const LANDMARKS := [
+	{"label": "MAYOR'S HOUSE", "sprite": "bld_mayor", "cx": 30.0, "bottom": 8.0, "color": Color(0.45, 0.65, 1.0), "shop": false},
+	{"label": "POLICE", "sprite": "bld_police", "cx": 17.5, "bottom": 23.0, "color": Color(0.5, 0.6, 1.0), "shop": false},
+	{"label": "CLINIC", "sprite": "bld_clinic", "cx": 40.0, "bottom": 24.0, "color": Color(1.0, 0.5, 0.55), "shop": false},
+	{"label": "TWINS' HOUSE", "sprite": "bld_twins", "cx": 40.5, "bottom": 31.0, "color": Color(1.0, 0.75, 0.85), "shop": false},
+	{"label": "CLOCKTOWER", "sprite": "clocktower", "cx": 38.5, "bottom": 14.0, "color": Color(1.0, 0.9, 0.5), "shop": false},
+	{"label": "BAKERY", "sprite": "house_c", "cx": 17.0, "bottom": 32.0, "color": Color(1.0, 0.75, 0.3), "shop": true},
+	{"label": "TAILOR", "sprite": "house_a", "cx": 19.0, "bottom": 12.0, "color": Color(1.0, 0.45, 0.8), "shop": true},
+	{"label": "BLACKSMITH", "sprite": "house_e", "cx": 48.0, "bottom": 22.0, "color": Color(1.0, 0.55, 0.25), "shop": true},
+	{"label": "PIER", "sprite": "", "cx": 30.0, "bottom": 37.0, "color": Color(0.5, 0.85, 1.0), "shop": false},
+]
 const LAMPS := [Vector2i(28, 34), Vector2i(31, 34), Vector2i(27, 24), Vector2i(32, 24), Vector2i(27, 14), Vector2i(32, 14), Vector2i(34, 9), Vector2i(26, 9)]
 var ground: Array = []      # ground char per cell
 var obj: Array = []         # "" or H D T G K F S X (blocked)
@@ -149,6 +162,13 @@ func _ready() -> void:
 	camera.limit_right = W * TILE
 	camera.limit_bottom = H * TILE
 	_build_night()
+	overlay_layer.layer = 3
+	overlay_layer.follow_viewport_enabled = true      # moves and zooms with the camera, like the world
+	add_child(overlay_layer)
+	overlay_layer.add_child(overlay)
+	overlay.draw.connect(func():
+		for call in overlay_calls:
+			call.call(overlay))
 
 	var mood := CanvasLayer.new()
 	mood.layer = 1
@@ -314,6 +334,12 @@ func _build_map() -> void:
 		obj[yb - 1][x + tw / 2] = "D"
 		_thing(h[0], (x + tw / 2.0) * TILE, yb * TILE)
 		_path_to_road(x + tw / 2, yb)
+	# Worn dirt patches in front of the shops (the picture has these by the bakery, tailor, forge and twins).
+	for patch in [Rect2i(15, 32, 5, 3), Rect2i(17, 12, 5, 2), Rect2i(46, 22, 5, 3), Rect2i(37, 31, 6, 3)]:
+		for yy in range(patch.position.y, patch.end.y):
+			for xx in range(patch.position.x, patch.end.x):
+				if ground[yy][xx] == "g" and obj[yy][xx] == "":
+					ground[yy][xx] = "d"
 	# The fountain: smaller, and sitting wholly inside the plaza so it never overhangs the floor.
 	_block(29, 18, 2, 2, "F")
 	_thing("fountain_small", 30.0 * TILE, 20.0 * TILE, 3.0)
@@ -346,9 +372,9 @@ func _build_map() -> void:
 		for x in W:
 			if ground[y][x] != "g" or obj[y][x] != "" or keep.has(Vector2i(x, y)):
 				continue
-			var edge: bool = x < 2 or y < 2 or x >= W - 2 or y >= H - 2
+			var edge: bool = x < 4 or y < 3 or x >= W - 4 or (y >= H - 9 and y < 38 and (x < 12 or x >= W - 12))
 			var hsh: int = (x * 73856093 ^ y * 19349663) & 0xffff
-			var scatter: bool = hsh % 100 < 6 and x > 3 and y > 3 and x < W - 4 and y < H - 4 and _clear_around(x, y)
+			var scatter: bool = hsh % 100 < 7 and x > 3 and y > 3 and x < W - 4 and y < H - 4 and _clear_around(x, y)
 			if edge or scatter:
 				_on_cell(tex_trees[hsh % 2], x, y, "T")
 
@@ -383,6 +409,9 @@ func _clock_text() -> String:
 const NIGHT_TINT := Color(0.30, 0.38, 0.58)     # the deep blue-green of the night picture
 const WINDOW_LIGHT := Color(1.0, 0.78, 0.42)
 var night_mod: CanvasModulate
+var overlay_layer := CanvasLayer.new()
+var overlay := Node2D.new()
+var overlay_calls: Array = []                 # filled every frame by _draw(); run by the overlay so text stays bright
 var light_tex: GradientTexture2D
 var player_light: PointLight2D
 
@@ -808,10 +837,52 @@ func _read_vec() -> Vector2:
 
 # ---------------------------------------------------------------- drawing
 
+## Signboards on the shops and bouncing markers over the main buildings, so you can find them at night.
+func _draw_landmarks(c: CanvasItem, view: Rect2) -> void:
+	var font := Game.ui_font
+	for lm in LANDMARKS:
+		var bottom := Vector2(float(lm["cx"]) * TILE, float(lm["bottom"]) * TILE)
+		var sprite: String = lm["sprite"]
+		var height := 0.0
+		if sprite != "":
+			height = float(_t(sprite).get_height()) * S
+		if not view.grow(200).has_point(bottom + Vector2(0, -height * 0.5)):
+			continue
+		var col: Color = lm["color"]
+		var label: String = lm["label"]
+		if lm["shop"]:
+			# A hanging wooden signboard on the front of the shop: chains, a plank with the shop's name, nails.
+			var w := maxf(150.0, label.length() * 15.0 + 30.0)
+			var top := bottom + Vector2(-w / 2.0, -128.0)
+			var sway := sin(t * 1.4 + float(lm["cx"])) * 2.0
+			c.draw_line(top + Vector2(18, -10), top + Vector2(18 + sway * 0.3, 14), Color("3b2a3f"), 3.0)
+			c.draw_line(top + Vector2(w - 18, -10), top + Vector2(w - 18 + sway * 0.3, 14), Color("3b2a3f"), 3.0)
+			c.draw_rect(Rect2(top + Vector2(-3, 11), Vector2(w + 6, 38)), Color("1b1220"))
+			c.draw_rect(Rect2(top + Vector2(0, 14), Vector2(w, 32)), Color("8a5a30"))
+			c.draw_rect(Rect2(top + Vector2(0, 14), Vector2(w, 4)), Color("b07a45"))
+			c.draw_rect(Rect2(top + Vector2(0, 42), Vector2(w, 4)), Color("6a4220"))
+			for nx in [6.0, w - 6.0]:
+				c.draw_circle(top + Vector2(nx, 30), 2.5, Color("3b2a3f"))
+			c.draw_string_outline(font, top + Vector2(0, 38), label, HORIZONTAL_ALIGNMENT_CENTER, w, 22, 6, Color("1b1220"))
+			c.draw_string(font, top + Vector2(0, 38), label, HORIZONTAL_ALIGNMENT_CENTER, w, 22, Color(1.0, 0.95, 0.7))
+		else:
+			# A bobbing marker with an arrow, hovering just above the building's roof.
+			var bob := sin(t * 3.0 + float(lm["cx"])) * 4.0
+			var tip := bottom + Vector2(0, -minf(height, 190.0) - 30.0 + bob)      # tall buildings: hover over the door, not the roof
+			var w2 := maxf(130.0, label.length() * 14.0 + 20.0)
+			c.draw_rect(Rect2(tip + Vector2(-w2 / 2.0 - 3, -40), Vector2(w2 + 6, 30)), Color("1b1220"))
+			c.draw_rect(Rect2(tip + Vector2(-w2 / 2.0, -37), Vector2(w2, 24)), Color(col.r * 0.55, col.g * 0.55, col.b * 0.55, 0.95))
+			c.draw_string_outline(font, tip + Vector2(-w2 / 2.0, -19), label, HORIZONTAL_ALIGNMENT_CENTER, w2, 18, 5, Color("1b1220"))
+			c.draw_string(font, tip + Vector2(-w2 / 2.0, -19), label, HORIZONTAL_ALIGNMENT_CENTER, w2, 18, Color.WHITE)
+			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(-9, -8), tip + Vector2(9, -8), tip + Vector2(0, 6)]), Color("1b1220"))
+			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -9), tip + Vector2(6, -9), tip + Vector2(0, 2)]), col)
+
+
 func _ground_tex(x: int, y: int) -> Texture2D:
 	var h: int = (x * 31 + y * 17 + (x * y) % 7) % 10
 	match ground[y][x]:
-		"p": return _t("path_%d" % (h % 2))
+		"p": return _t("road_%d" % (h % 2))
+		"d": return _t("dirt_%d" % (h % 2))
 		"c": return _t("cobble")
 		"m": return _t("grave_ground")
 		"s": return _t("sand")
@@ -831,6 +902,7 @@ func _draw() -> void:
 		for x in range(x0, x1 + 1):
 			draw_texture_rect(_ground_tex(x, y), Rect2(Vector2(x, y) * TILE, Vector2(TILE, TILE)), false)
 
+	overlay_calls = []
 	var items: Array = []
 	for th in things:
 		if th["y"] > view.position.y and th["y"] - th["size"].y < view.end.y and th["pos"].x < view.end.x and th["pos"].x + th["size"].x > view.position.x:
@@ -854,9 +926,11 @@ func _draw() -> void:
 			if n == "Fifi":            # Gigi stands right next to Fifi
 				_draw_shape("gigi", feet + Vector2(TILE, 0), tint, faces_right, -idle)
 			if p.distance_to(ppos) < 170.0:
-				var lp := p + Vector2(-90 + (TILE / 2.0 if n == "Fifi" else 0.0), -66)
-				Game.draw_bold(self, lp, label, 180.0, 22)
-				draw_string(font, lp + Vector2(0, 18), Game.display_title(n), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 14, Color(1, 1, 1, 0.8))})
+				var lp := p + Vector2(-150 + (TILE / 2.0 if n == "Fifi" else 0.0), -98)
+				overlay_calls.append(func(c):
+					Game.draw_bold(c, lp, label, 300.0, 22)
+					c.draw_string_outline(font, lp + Vector2(0, 20), Game.display_title(n), HORIZONTAL_ALIGNMENT_CENTER, 300.0, 15, 5, Color("1b1220"))
+					c.draw_string(font, lp + Vector2(0, 20), Game.display_title(n), HORIZONTAL_ALIGNMENT_CENTER, 300.0, 15, Color(1, 1, 1, 0.9)))})
 
 	# Once everyone has talked, they all gather in front of the clocktower.
 	if Game.all_cracked():
@@ -898,4 +972,6 @@ func _draw() -> void:
 	items.sort_custom(func(a, b): return a["y"] < b["y"])
 	for it in items:
 		it["f"].call()
+	overlay_calls.append(func(c): _draw_landmarks(c, view))
+	overlay.queue_redraw()
 

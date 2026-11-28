@@ -108,5 +108,31 @@ func _init() -> void:
 	speckle(s, Color("d9c284"), 14)
 	save(s, "sand")
 
+	# Cobblestone road (darker and more irregular than the plaza), like the roads in the layout picture.
+	for v in 2:
+		var r := base(Color("5d6272"))
+		var y := 0
+		while y < 16:
+			var rh := 4 + (rng.randi() % 2)
+			var x := -(rng.randi() % 4)
+			while x < 16:
+				var rw := 5 + (rng.randi() % 3)
+				var top := Color("8b91a3") if (rng.randi() % 3) != 0 else Color("7d8396")
+				rect(r, x + 1, y + 1, rw - 1, rh - 1, top)
+				rect(r, x + 1, y + 1, rw - 1, 1, Color("a4aabb"))        # lit top edge of each stone
+				x += rw
+			y += rh
+		speckle(r, Color("4a4e5c"), 10)
+		save(r, "road_%d" % v)
+
+	# Dirt patch (worn earth in front of buildings, like the brown patches in the picture).
+	for v in 2:
+		var d := base(Color("7a5c3e"))
+		speckle(d, Color("8d6d4a"), 26)
+		speckle(d, Color("674c33"), 22)
+		for i in 3:
+			rect(d, rng.randi() % 13, rng.randi() % 15, 3, 1, Color("5a412a"))
+		save(d, "dirt_%d" % v)
+
 	print("tiles done")
 	quit()
