@@ -63,6 +63,7 @@ var bursts: Array = []
 var box_glow := 0.0
 var state := "playing"       # playing / won / lost
 var end_t := 0.0
+var whirl_next := 0.0                    # earliest time the next whirlpool may appear
 var tutorial := not Game.tutorial_seen   # first fight: a how-to-play screen before anything starts
 var remaining := 0                       # how many people are still left to question after this win
 var rng := RandomNumberGenerator.new()
@@ -218,11 +219,19 @@ func _process(delta: float) -> void:
 		var k: String = kinds[rng.randi() % kinds.size()]
 		# Harder = more fish: HARD starts with one extra, and every half of the clock adds another.
 		var extra: int = (1 if mode_id == "confront" else 0) + (0 if mode_id == "charm" else int(t / TIME_LIMIT * 2.0))
-		if k == "fish" and _fish_alive():
+		if k == "whirl":                # only one whirlpool at a time, and a pause after it is gone
+			var alive := attacks.any(func(x): return x["kind"] == "whirl")
+			if alive or t < whirl_next:
+				k = "fish" if kinds.has("fish") else k
+		if k == "whirl" and (t < whirl_next or attacks.any(func(x): return x["kind"] == "whirl")):
+			spawn_timer = 0.3
+		elif k == "fish" and _fish_alive():
 			spawn_timer = 0.25          # one fish attack at a time: wait until the last one is gone
 		else:
 			attacks.append_array(Atk.make(k, rng, soul, mode["speed"], TELE_MULT[mode_id], extra))
 			Sfx.play("shoot")
+			if k == "whirl":
+				whirl_next = t + Atk.WHIRL_LIFE + 0.9 * TELE_MULT[mode_id] + Atk.WHIRL_GAP
 			var ramp := 1.0 + clampf(t / TIME_LIMIT, 0.0, 1.0) * 0.5
 			spawn_timer = BASE_SPAWN / (mode["density"] * ramp) * rng.randf_range(0.8, 1.25)
 			if k == "dough" or k == "whirl":       # these dry up fast, so the next one comes sooner

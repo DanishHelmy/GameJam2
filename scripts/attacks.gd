@@ -18,6 +18,7 @@ const DOUGH_SLOW := 0.42    # speed multiplier while standing in sticky dough
 const BLADE_LEN := 330.0
 const DOUGH_LIFE := 3.2     # dough dries up, shrinking and fading, this long after it lands
 const WHIRL_LIFE := 3.4
+const WHIRL_GAP := 5.0      # seconds of calm after a whirlpool is gone before the next can appear
 
 ## The controllers feed these every frame: the glass position / velocity, and whether tracking attacks are "hard".
 static var cur_soul := Vector2(200, 145)
@@ -339,13 +340,7 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 				if ph < 0.2 and p.distance_to(_coin_pos(a, c, ct)) <= 17.0 + rad:
 					return true
 		"whirl":
-			var wc: Vector2 = a["pos"]
-			if p.distance_to(wc) <= 20.0 + rad:
-				return true
-			for i in 3:
-				var ang := float(a["dir"]) * tt * 2.6 + i * TAU / 3.0
-				if p.distance_to(wc + Vector2.from_angle(ang) * 78.0) <= 12.0 + rad:
-					return true
+			return false                  # the whirlpool only drags you; it never does damage
 		"rocks":
 			for r in a["rocks"]:
 				if p.distance_to(r["p"]) <= 9.0 + rad:

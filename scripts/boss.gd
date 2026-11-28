@@ -51,6 +51,7 @@ var dog_helped := 0
 var dog_pos := Vector2.ZERO  # box-local
 var dog_wait := 2.0          # seconds before the dog will go for a cage
 var dog_t := 0.0
+var whirl_next := 0.0
 var line := ""
 var line_t := 0.0
 var line_i := 0
@@ -149,6 +150,10 @@ func _process(delta: float) -> void:
 		if timers[n] <= 0.0 and attacks.size() < MAX_ATTACKS:
 			var kinds: Array = Barks.kinds_for(n)
 			var k: String = kinds[rng.randi() % kinds.size()]
+			if k == "whirl" and (t < whirl_next or attacks.any(func(x): return x["kind"] == "whirl")):
+				k = "fish"                  # one whirlpool at a time, with a pause between
+			if k == "whirl":
+				whirl_next = t + Atk.WHIRL_LIFE + 0.9 + Atk.WHIRL_GAP
 			if k == "fish" and attacks.any(func(x): return x["kind"] == "fish"):
 				timers[n] = 0.5
 				continue
