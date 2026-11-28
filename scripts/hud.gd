@@ -14,7 +14,7 @@ const INFO := {
 	"pin": ["Rolling Pin", "A pin rolls through a marked lane."],
 	"syringe": ["Syringe", "A needle thrusts along a marked lane."],
 	"splash": ["Potion", "A purple puddle. It shrinks and fades."],
-	"baton": ["Baton", "A swing across half the box. Dodge the cone."],
+	"baton": ["Baton", "Two swings: the second comes a beat later from another side."],
 	"cuffs": ["Handcuffs", "Lock you in place for 0.7s. No damage."],
 	"fish": ["Fish", "Flops around the box. HARD: it chases you."],
 	"whirl": ["Whirlpool", "Pulls you in, harder near the middle. No damage."],

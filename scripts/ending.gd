@@ -125,6 +125,42 @@ func _draw() -> void:
 		var sz := Vector2(tx.get_width(), tx.get_height()) * 3.0
 		var tint := Color.WHITE if won else Color(0.38, 0.34, 0.5)
 		draw_texture_rect(tx, Rect2(Vector2(float(r[1]), 500.0 - sz.y), sz), false, tint)
+	# When won: draw the visual cutscene of you, your brother, and the freed sleepers waking under the dawn sky
+	if won:
+		# Draw the 8 freed sleepers standing across the lawn, waking and blinking
+		for i in 8:
+			var sx := 120.0 + i * 120.0
+			var sbob := sin(t * 2.5 + i * 0.8) * 2.0
+			var step := clampf((t - 0.4 - i * 0.15) / 1.0, 0.0, 1.0)
+			var sy := lerpf(490.0, 460.0, step) + sbob
+			# Draw sleeper body (warm robes)
+			draw_circle(Vector2(sx, sy), 14.0, Color(0, 0, 0, 0.25))
+			draw_rect(Rect2(sx - 10, sy - 26, 20, 26), Color(0.35, 0.45, 0.65).lerp(Color(0.85, 0.75, 0.55), step))
+			draw_circle(Vector2(sx, sy - 34), 10.0, Color(0.95, 0.85, 0.72))
+			if step > 0.5:
+				draw_circle(Vector2(sx - 3, sy - 35), 1.5, Color.BLACK)  # eyes open!
+				draw_circle(Vector2(sx + 3, sy - 35), 1.5, Color.BLACK)
+				draw_arc(Vector2(sx, sy - 32), 4.0, 0.2, PI - 0.2, 8, Color("3b2a3f"), 1.5) # smile
+
+		# Brother standing front-and-centre beside the investigator (thinner, in his red coat)
+		var bx := 576.0
+		var by := 490.0
+		var bro_tx := _t("brother_photo")
+		# Draw investigator on the left, brother on the right
+		var inv_tx := _t("shape_investigator")
+		if inv_tx != null:
+			var isz := Vector2(inv_tx.get_width(), inv_tx.get_height()) * 2.6
+			draw_texture_rect(inv_tx, Rect2(Vector2(bx - 70.0 - isz.x / 2.0, by - isz.y), isz), false)
+		# Brother: red coat, smiling
+		draw_rect(Rect2(bx + 40, by - 56, 24, 40), Color("d83a3a"))
+		draw_circle(Vector2(bx + 52, by - 68), 13.0, Color("f2c9a0"))
+		draw_rect(Rect2(bx + 42, by - 80, 20, 10), Color("5a3a22")) # hair
+		draw_circle(Vector2(bx + 48, by - 69), 2.0, Color.BLACK)     # eyes
+		draw_circle(Vector2(bx + 56, by - 69), 2.0, Color.BLACK)
+		draw_arc(Vector2(bx + 52, by - 64), 5.0, 0.2, PI - 0.2, 10, Color.BLACK, 2.0) # tearful smile
+		# A little sparkling reunion heart above them
+		draw_circle(Vector2(bx, by - 86 + sin(t * 3.0) * 4.0), 7.0, Color(1.0, 0.45, 0.55, 0.85))
+
 	# Headline.
 	var head := "THE SLEEPERS WAKE" if won else "THE TOWN KEEPS ITS SLEEPERS"
 	draw_rect(Rect2(0, 28, vw, 90), Color(0.05, 0.03, 0.1, 0.5))
@@ -145,8 +181,8 @@ func _draw() -> void:
 		draw_rect(Rect2(300, y - 28, 552, 120), Color(0.05, 0.03, 0.1, 0.6))
 		draw_string(font, Vector2(0, y), "Sleepers freed:  %d / 8" % int(stats.get("freed", 0)), HORIZONTAL_ALIGNMENT_CENTER, vw, 26, Color.WHITE)
 		draw_string(font, Vector2(0, y + 34), "Townspeople questioned:  %d / %d" % [int(stats.get("cracked", 0)), Game.ORDER.size()], HORIZONTAL_ALIGNMENT_CENTER, vw, 26, Color.WHITE)
-		var dog := "The dog stayed at your side." if bool(stats.get("dog", false)) else "You never found the dog."
-		draw_string(font, Vector2(0, y + 68), dog + ("  It freed %d sleeper%s." % [int(stats.get("dog_helped", 0)), "" if int(stats.get("dog_helped", 0)) == 1 else "s"] if bool(stats.get("dog", false)) else ""), HORIZONTAL_ALIGNMENT_CENTER, vw, 22, Color(0.7, 0.9, 1.0))
+		var dog := "Rufus stayed faithfully at your side throughout the night." if bool(stats.get("dog", false)) else "You never found the dog."
+		draw_string(font, Vector2(0, y + 68), dog, HORIZONTAL_ALIGNMENT_CENTER, vw, 22, Color(0.7, 0.9, 1.0))
 		for i in ITEMS.size():
 			var b := _button(i)
 			var sel := i == idx

@@ -6,6 +6,8 @@ const SIZE := Vector2(400, 290)
 const WARN := Color(1.0, 0.35, 0.3)
 const BATON_REACH := 170.0           # baton cone length: about half the box (half the area it used to cover)
 const BATON_SPAN := 55.0             # half-angle of the cone in degrees (the original size)
+const BATON_DELAY := 0.8             # the second baton swings this many seconds (times the telegraph multiplier) after the first
+const BATON_DELAY_MIN := 0.5         # ...but never less than this, so the two swings are always clearly separate
 const BATON_SWING := 0.35            # one swing through the whole cone, in seconds (the original speed)
 const HAMMER_R := 46.0               # slam radius: bigger than before
 const HAMMER_WAVE := 36.0            # how far the shockwave ring grows past the slam
@@ -20,7 +22,7 @@ const DOUGH_SLOW := 0.42    # speed multiplier while standing in sticky dough
 const BLADE_LEN := 44.0          # how far the open blades reach in front of the scissors
 const SCISSOR_SCALE := 0.7       # the scissor sprite is drawn at this scale of its design size
 const PIN_R := 15.0              # a standing pin is a solid pillar this wide
-const PIN_STAY := 3.4            # how long a pin stays standing
+const PIN_STAY := 5.2            # how long a pin stays standing (stay longer as obstacles)
 const CUFF_LOCK := 0.7           # handcuffs lock you in place this long (no damage)
 const DOUGH_LIFE := 3.2     # dough dries up, shrinking and fading, this long after it lands
 const WHIRL_LIFE := 3.4
@@ -177,9 +179,10 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 			return out
 		"pinfall":     # tailor: sewing pins fall and stay standing like pillars
 			var pins := []
-			var pn := mini(4, 2 + extra / 2)
-			if sp >= 1.5:                                   # HARD: many more pins
-				pn = mini(7, 5 + extra / 2)
+			# At least 4 pins normally (added 2 more), and 6 on HARD tailor / late final game
+			var pn := mini(6, 4 + extra / 2)
+			if sp >= 1.5:                                   # HARD tailor: at least 4-6 pins that stay longer
+				pn = mini(8, 6 + extra / 2)
 			var tries := 0
 			while pins.size() < pn and tries < 90:
 				tries += 1
@@ -188,7 +191,7 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 					continue
 				var ok := true
 				for q in pins:
-					if cand.distance_to(q["pos"]) < (46.0 if sp >= 1.5 else 55.0):
+					if cand.distance_to(q["pos"]) < (42.0 if sp >= 1.5 else 50.0):
 						ok = false
 				if ok:
 					pins.append({"pos": cand, "delay": 0.28 * pins.size()})
@@ -251,9 +254,18 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + SPLASH_LIFE, "pos": sp_pos}]
 		"baton":       # constable: swing arc, then a heavy sweep
 			var pivots := [[Vector2(0, H / 2), 0.0], [Vector2(W, H / 2), PI], [Vector2(W / 2, 0), PI / 2], [Vector2(W / 2, H), -PI / 2]]
-			var pick: Array = pivots[rng.randi() % 4]
-			return [{"kind": kind, "t": 0.0, "tele": 0.75 * tl, "life": 0.75 * tl + 0.5, "pivot": pick[0], "c": pick[1],
-				"sign": 1.0 if rng.randf() < 0.5 else -1.0}]
+			# TWO batons spawn at once: both warning cones show together, but the second swings BATON_DELAY later,
+			# from a different side, so the dodge for the first can walk you into the second.
+			var first_i := rng.randi() % 4
+			var second_i := (first_i + 1 + rng.randi() % 3) % 4          # any of the other three sides
+			var delay := maxf(BATON_DELAY_MIN, BATON_DELAY * tl)
+			var batons := []
+			for k in 2:
+				var pick: Array = pivots[first_i if k == 0 else second_i]
+				var wait := 0.0 if k == 0 else delay
+				batons.append({"kind": kind, "t": 0.0, "tele": 0.75 * tl + wait, "life": 0.75 * tl + wait + 0.5, "pivot": pick[0], "c": pick[1],
+					"sign": 1.0 if rng.randf() < 0.5 else -1.0})
+			return batons
 		"fish":        # fisherman: a fish lands on a marked spot, then flops around the box. Harder = more fish.
 			var n := mini(3, 1 + extra)
 			var fish := []
@@ -316,10 +328,23 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 		"dough":       # baker: sticky patches slow you down
 			var patches := []
 			var dn := mini(4, 2 + extra)
+			# PREDICTION: the dough telegraphs for 0.7*tl seconds before it lands, so aim at where you will be by then:
+			# your position plus your current velocity times that time. The first patch lands right there, the second
+			# further along your heading (in case you keep going), and the rest fan out around the predicted spot.
+			# Standing still: no heading to follow, so they scatter around you as before.
+			var lead := 0.7 * tl
+			var heading := cur_vel
+			var moving := heading.length() > 20.0
+			var ahead := soul + heading * lead
 			for i in dn:
 				var dp := (soul + Vector2(rng.randf_range(-110, 110), rng.randf_range(-90, 90))).clamp(Vector2(55, 55), SIZE - Vector2(55, 55))
 				if i == 0:
-					dp = (soul + Vector2(rng.randf_range(-35, 35), rng.randf_range(-35, 35))).clamp(Vector2(55, 55), SIZE - Vector2(55, 55))
+					var centre := ahead if moving else soul
+					dp = (centre + Vector2(rng.randf_range(-22, 22), rng.randf_range(-22, 22))).clamp(Vector2(55, 55), SIZE - Vector2(55, 55))
+				elif moving and i == 1:
+					dp = (soul + heading * lead * 1.9 + Vector2(rng.randf_range(-22, 22), rng.randf_range(-22, 22))).clamp(Vector2(55, 55), SIZE - Vector2(55, 55))
+				elif moving:
+					dp = (ahead + Vector2(rng.randf_range(-95, 95), rng.randf_range(-80, 80))).clamp(Vector2(55, 55), SIZE - Vector2(55, 55))
 				patches.append({"pos": dp, "r": rng.randf_range(42, 58)})
 			return [{"kind": kind, "t": 0.0, "tele": 0.7 * tl, "life": 0.7 * tl + DOUGH_LIFE, "patches": patches}]
 		"whirl":       # fisherman: a whirlpool drags you to the middle while debris circles it

@@ -106,6 +106,8 @@ const FISHERMAN_INTRO := [
 	{"who": "you", "mood": "grin", "text": "Then I'll question them all. One by one, until somebody talks."},
 	{"who": "npc", "mood": "grin", "text": "Heh. Brave or foolish. In this town, that's the same thing.", "action": "[nods]"},
 	{"who": "npc", "mood": "", "text": "Seven more to go after me: the tailor, the blacksmith, the twins, the mayor, the baker, the doctor and the constable."},
+	{"who": "npc", "mood": "worried", "text": "Mind you: the more direct you are when questioning, the harder it is to get an answer.", "action": "[taps his head]"},
+	{"who": "npc", "mood": "", "text": "Charm 'em easy, probe 'em steady, or confront 'em head-on... but confrontin' stirs up a real tempest."},
 	{"who": "you", "mood": "", "text": "And you? You were here that night."},
 	{"who": "npc", "mood": "worried", "text": "...I'm the nervous one. Ask me first, if you like. I never could keep my mouth shut for long.", "action": "[gulps]"},
 ]
@@ -424,6 +426,9 @@ func _build_map() -> void:
 	_on_cell("barrel", 20, 35)
 	_on_cell("bench", 33, 13)
 	_on_cell("bench", 25, 13)
+	# Lullaby moss garden at the far left edge of town: glowing spores in damp soil
+	_block(6, 18, 2, 2, "M")
+	_thing("moss_garden", 7.0 * TILE, 20.0 * TILE)
 	# Trees: dense around the edge, scattered inside (deterministic, kept clear of paths).
 	var keep := {}
 	for n in Game.NPCS:
@@ -714,6 +719,7 @@ func _interact(c: Vector2i) -> void:
 			"D": _say("The door is shut. Nobody answers, though you could swear the curtain moved.")
 			"G": _say("A weathered headstone. Fresh flowers lie on it. Too fresh.")
 			"H": _say("A cheerful little house. All the curtains are drawn.")
+			"M": _say("A patch of pale, glowing lullaby-moss. Just breathing near it makes your eyes heavy... So this is the thing making everyone in this town so sleepy.")
 		if ground[c.y][c.x] == "w":
 			_say("Calm, black water. The pier is the only way out.")
 

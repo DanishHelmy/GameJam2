@@ -22,10 +22,10 @@ const MIN_FIGHT := 120.0         # the final fight can not be won sooner than th
 const PULSE_TIME := 0.3
 const PULSE_COOLDOWN := 0.35
 const CAGE_LIFE := 6.0
-const CAGE_GAP := 16.3           # a pause between sleepers: this is what stretches the fight past two minutes
+const CAGE_GAP := 13.0           # faster cage spawns (was 16.3)
 const CAGE_RADIUS := 20.0
 const FREE_GAIN := 100.0 / 8.0
-const MAX_ATTACKS := 7
+const MAX_ATTACKS := 9           # more attacks active at once (was 7)
 const BAR_NAME := "FREE THE SLEEPERS"
 const DOG_SPEED := 300.0
 
@@ -83,7 +83,7 @@ func _ready() -> void:
 		timers[Game.ORDER[i]] = 2.0 + i * 4.0           # they join in one at a time
 	line = "* The whole town stands before the clocktower. Smiling. Humming."
 	if Game.pet_found:
-		line = "* The town stands before the clocktower. Rufus bristles at your side. He'll help free up to %d sleepers." % Game.DOG_HELPS
+		line = "* The town stands before the clocktower. Rufus bristles at your side, ready to shield you."
 
 
 func _say(text: String) -> void:
@@ -93,6 +93,15 @@ func _say(text: String) -> void:
 
 func _bark() -> void:
 	var who: String = Game.ORDER[rng.randi() % Game.ORDER.size()]
+	if who == "Fifi":
+		var f_lines: Array = Barks.lines_for("Fifi", 3)
+		var g_lines: Array = Barks.lines_for("Gigi", 3)
+		var fl: String = f_lines[rng.randi() % f_lines.size()]
+		var gl: String = g_lines[rng.randi() % g_lines.size()]
+		if ": " in fl: fl = fl.substr(fl.find(": ") + 2)
+		if ": " in gl: gl = gl.substr(gl.find(": ") + 2)
+		_say("* Fifi & Gigi: \"%s\" / \"%s\"" % [fl, gl])
+		return
 	var lines: Array = Barks.lines_for(who, 3)
 	var l: String = lines[rng.randi() % lines.size()]
 	if ": " in l:
@@ -146,7 +155,10 @@ func _process(delta: float) -> void:
 		float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 			- float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 	cuff_t = maxf(0.0, cuff_t - delta)
-	soul += dir.normalized() * SPEED * (0.0 if cuff_t > 0.0 else 1.0) * delta
+	var vel_now := dir.normalized() * SPEED * (0.0 if cuff_t > 0.0 else 1.0)
+	soul += vel_now * delta
+	Atk.cur_soul = soul                      # so attacks that predict your move (sticky dough) know where you are heading
+	Atk.cur_vel = vel_now
 	soul = Atk.block(attacks, soul, GLASS_RADIUS).clamp(Vector2(GLASS_RADIUS, GLASS_RADIUS), BOX.size - Vector2(GLASS_RADIUS, GLASS_RADIUS))
 
 	if space_pressed and pulse_cd <= 0.0:
@@ -176,10 +188,10 @@ func _process(delta: float) -> void:
 			if k == "fish" and attacks.any(func(x): return x["kind"] == "fish"):
 				timers[n] = 0.5
 				continue
-			attacks.append_array(Atk.make(k, rng, soul, 1.15, 1.0, int(t / TIME_LIMIT * 2.0)))
+			attacks.append_array(Atk.make(k, rng, soul, 1.25, 0.9, int(t / TIME_LIMIT * 2.0)))
 			Sfx.play("shoot")
-			spawn_gap = 1.3
-			timers[n] = rng.randf_range(6.0, 8.5) / ramp
+			spawn_gap = 0.85
+			timers[n] = rng.randf_range(3.8, 6.0) / ramp
 		elif timers[n] <= 0.0:
 			timers[n] = 0.6
 	for a in attacks:
@@ -301,12 +313,7 @@ func _update_dog(delta: float) -> void:
 					_free_cage("DOG FREED!")
 					dog_helped += 1
 					dog_wait = 4.0
-					if dog_helped >= Game.DOG_HELPS:
-						dog_state = "leave"
-						_say("* Rufus gives one last bark, then bolts out of the box. It has done all it can.")
-						shield_ready = false      # it takes its shield with it
-					else:
-						dog_state = "follow"
+					dog_state = "follow"
 		"leave":
 			var out := Vector2(-90.0, dog_pos.y)                # runs off the left edge of the box
 			dog_pos = dog_pos.move_toward(out, DOG_SPEED * 1.2 * delta)
@@ -434,8 +441,6 @@ func _draw() -> void:
 	if Game.pet_found and dog_state != "none" and dog_state != "gone":
 		shield_txt = "ACTIVE" if shield_ready else "recharging"
 	var ctl := "Move: WASD / Arrows     Pulse: SPACE over a glowing cage     Freed: %d / 8" % freed
-	if Game.pet_found and dog_helped < Game.DOG_HELPS:
-		ctl += "     Rufus helps left: %d" % (Game.DOG_HELPS - dog_helped)
 	Hud.bottom(self, font, 528.0, hp, MAX_HP, "%d:%02d" % [secs / 60, secs % 60], shield_txt, shield_ready, BAR_NAME, meter, Color(0.4, 0.9, 1.0), ctl)
 	if state == "intro":
 		draw_string(font, Vector2(BOX.position.x, 224), "FINAL CONFRONTATION - press SPACE", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.3))

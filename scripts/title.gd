@@ -216,5 +216,43 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 542, vw, 56), Color(0.04, 0.02, 0.08, 0.5))
 	draw_string(font, Vector2(0, 566), "WASD / Arrows: move     Space: interact     Mouse: choose", HORIZONTAL_ALIGNMENT_CENTER, vw, 16, Color(0.92, 0.9, 1.0))
 	draw_string(font, Vector2(0, 588), "Question everyone in town. Then face them all at the clocktower.", HORIZONTAL_ALIGNMENT_CENTER, vw, 16, Color(0.92, 0.9, 1.0))
+
+	# James Bond gunbarrel-style circular iris transition at the end of night (14.2s to 16.8s) before day returns:
+	# A circular iris centers on the investigator holding the magnifying glass up to their eye.
+	if cyc >= 14.2 and cyc < 17.0:
+		var it := cyc - 14.2
+		var iris_r := 115.0
+		if it < 0.6:
+			iris_r = lerpf(800.0, 115.0, it / 0.6)
+		elif it > 2.2:
+			iris_r = lerpf(115.0, 800.0, (it - 2.2) / 0.6)
+		var ic := Vector2(vw / 2.0, 360.0)
+		# Draw the black mask with a circular cutout (64-polygon outer-to-inner ring)
+		var mask_pts := PackedVector2Array()
+		# outer rectangle (clockwise)
+		mask_pts.append(Vector2(0, 0))
+		mask_pts.append(Vector2(vw, 0))
+		mask_pts.append(Vector2(vw, vh))
+		mask_pts.append(Vector2(0, vh))
+		# inner circle (counter-clockwise)
+		for s in range(48, -1, -1):
+			var a := TAU * float(s) / 48.0
+			mask_pts.append(ic + Vector2(cos(a), sin(a)) * iris_r)
+		draw_colored_polygon(mask_pts, Color(0.02, 0.01, 0.04, 0.96))
+		draw_arc(ic, iris_r, 0.0, TAU, 48, Color(1, 1, 1, 0.8), 3.0)
+		draw_arc(ic, iris_r + 5.0, 0.0, TAU, 48, Color(0.8, 0.3, 0.3, 0.5), 2.0)
+		# Inside the spotlight circle: draw the investigator holding the magnifying glass up to their eye
+		var inv_tx := _t("shape_investigator")
+		if inv_tx != null:
+			var isz := Vector2(inv_tx.get_width(), inv_tx.get_height()) * 3.6
+			var ipos := ic + Vector2(-isz.x / 2.0, -isz.y / 2.0 + 8.0)
+			draw_texture_rect(inv_tx, Rect2(ipos, isz), false)
+			# Magnifying glass raised right up to the eye
+			var eye_p := ic + Vector2(-10.0, -8.0)
+			draw_circle(eye_p, 19.0, Color("1b1220"))
+			draw_circle(eye_p, 16.0, Color(0.4, 0.85, 1.0, 0.65))
+			draw_arc(eye_p, 16.0, 0.0, TAU, 28, Color(1.0, 0.9, 0.3), 3.0)
+			draw_line(eye_p + Vector2(11, 11), eye_p + Vector2(25, 25), Color(0.75, 0.5, 0.25), 5.0)
+
 	if go_t >= 0.0:
 		draw_rect(Rect2(0, 0, vw, vh), Color(0, 0, 0, clampf(go_t / 0.6, 0.0, 1.0)))

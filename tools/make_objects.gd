@@ -265,6 +265,15 @@ func props() -> void:
 	rect(bt, 36, 6, 4, 4, Color("a8643a"))
 	rect(bt, 6, 8, 28, 2, Color("c98652"))
 	save(bt, "boat")
+	# Lullaby moss garden patch: deep glowing purple-teal moss with pale spores
+	var mg := newimg(36, 26)
+	ellipse(mg, 18, 14, 16, 9, Color("204448"))
+	ellipse(mg, 18, 13, 14, 7, Color("3b6b66"))
+	ellipse(mg, 18, 11, 11, 5, Color("5d9486"))
+	for fx in [8, 14, 20, 26, 12, 22]:
+		disc(mg, fx, 10 + (fx % 4), 2, Color("b288e0"))
+		px(mg, fx, 9 + (fx % 4), Color("f0e2ff"))
+	save(mg, "moss_garden")
 
 
 ## A filled rectangle with rounded corners (radius r pixels).
