@@ -174,6 +174,19 @@ func face(img: Image, cx: int, cy: int, expr: String, skin: Color = SKIN, glasse
 			px(img, cx - 1, cy + 3, INK)
 			px(img, cx, cy + 4, INK)
 			px(img, cx + 1, cy + 3, INK)
+		"evil":
+			rect(img, l - 1, cy, 3, 1, INK)                                   # narrowed eyes
+			rect(img, r - 1, cy, 3, 1, INK)
+			px(img, l, cy - 1, INK)
+			px(img, r, cy - 1, INK)
+			line(img, l - 3, cy - 4, l + 1, cy - 2, INK, 1)                   # brows angled down toward the nose
+			line(img, r + 3, cy - 4, r - 1, cy - 2, INK, 1)
+			px(img, cx - 3, cy + 3, INK)                                      # a wide, lopsided grin
+			rect(img, cx - 2, cy + 4, 6, 1, INK)
+			px(img, cx + 4, cy + 3, INK)
+			px(img, cx + 5, cy + 2, INK)
+			px(img, cx - 1, cy + 5, Color.WHITE)                              # a little fang
+			px(img, cx + 2, cy + 5, Color.WHITE)
 		"worried":
 			rect(img, l, cy - 1, 2, 3, INK)                                   # wide, round eyes
 			rect(img, r - 1, cy - 1, 2, 3, INK)
@@ -208,6 +221,9 @@ func outline(img: Image) -> Image:
 func save(img: Image, name: String) -> void:
 	if force_expr == "worried":
 		outline(img).save_png(OUT + "worried_" + name + ".png")
+		return
+	if force_expr == "evil":
+		outline(img).save_png(OUT + "grin_" + name + ".png")
 		return
 	if walk_on:
 		frames_of[name] = frames_of.get(name, []) + [outline(img)]          # collect this phase for the walk sheet
@@ -527,6 +543,8 @@ func _init() -> void:
 		draw_all()
 	walk_on = false
 	force_expr = "worried"                        # the same characters, every one with a worried face
+	draw_all()
+	force_expr = "evil"                           # and with an evil grin (used when they land a hit on you)
 	draw_all()
 	force_expr = ""
 	for n in frames_of:

@@ -41,8 +41,6 @@ func _t(n: String) -> Texture2D:
 func _ready() -> void:
 	Sfx.stop_music()
 	won = Game.boss_result == "won"
-	if not won:
-		Sfx.play("lose")
 	lines = WIN_LINES if won else LOSE_LINES
 	rng.seed = 5
 	for i in 70:

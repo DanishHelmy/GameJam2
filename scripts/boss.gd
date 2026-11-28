@@ -175,19 +175,23 @@ func _process(delta: float) -> void:
 					if hp <= 0:
 						state = "lost"
 						state_t = 0.0
-						Sfx.play("die")
+						Sfx.stop_music()
+						Sfx.play("lose")
 						_say("* The town hums on. The tower keeps its sleepers.")
 				break
 
 	_update_cage(delta)
 	if state == "playing" and freed >= 8 and t >= MIN_FIGHT:
 		state = "won"
+		Sfx.stop_music()
+		Sfx.play("win")
 		state_t = 0.0
 		_say("* The clocktower bell rings out. One by one, the sleepers wake.")
 	elif state == "playing" and t >= TIME_LIMIT:
 		state = "lost"
 		state_t = 0.0
-		Sfx.play("die")
+		Sfx.stop_music()
+		Sfx.play("lose")
 		_say("* Midnight strikes. The tower hums, and the town forgets you.")
 	queue_redraw()
 

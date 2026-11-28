@@ -21,7 +21,7 @@ const WALK := ["g", "p", "c", "m", "s", "k", "d"]
 ## sprite, left tile x, bottom row (the row the door sits on), width in tiles, base height in tiles (the part you can't walk through).
 ## Positions follow assets/Layout of town.jpg. Each named building has its owner standing in front of the door.
 const HOUSES := [
-	["bld_mayor", 28, 8, 4, 3],                      # north, on the north road
+	["bld_mayor", 26, 8, 8, 4],                      # the mayor's mansion: 2x a normal house, centred on the north road
 	["house_a", 17, 12, 4, 2],                       # the tailor (upper left)
 	["bld_police", 16, 23, 3, 3],                    # the police, west of the plaza
 	["house_c", 15, 32, 4, 2],                       # the baker's shop, lower left
@@ -36,7 +36,7 @@ const HOUSES := [
 ## Main buildings: where the marker floats, its label, and the colour of the marker. `shop` buildings also get a
 ## hanging signboard on the wall. Positions are the building's door tile.
 const LANDMARKS := [
-	{"label": "MAYOR'S HOUSE", "sprite": "bld_mayor", "cx": 30.0, "bottom": 8.0, "color": Color(0.45, 0.65, 1.0), "shop": false},
+	{"label": "MAYOR'S HOUSE", "sprite": "bld_mayor", "scale": 6.0, "cx": 30.0, "bottom": 8.0, "color": Color(0.45, 0.65, 1.0), "shop": false},
 	{"label": "POLICE", "sprite": "bld_police", "cx": 17.5, "bottom": 23.0, "color": Color(0.5, 0.6, 1.0), "shop": false},
 	{"label": "CLINIC", "sprite": "bld_clinic", "cx": 40.0, "bottom": 24.0, "color": Color(1.0, 0.5, 0.55), "shop": false},
 	{"label": "TWINS' HOUSE", "sprite": "bld_twins", "cx": 40.5, "bottom": 31.0, "color": Color(1.0, 0.75, 0.85), "shop": false},
@@ -46,6 +46,8 @@ const LANDMARKS := [
 	{"label": "BLACKSMITH", "sprite": "house_e", "cx": 48.0, "bottom": 22.0, "color": Color(1.0, 0.55, 0.25), "shop": true},
 	{"label": "PIER", "sprite": "", "cx": 30.0, "bottom": 37.0, "color": Color(0.5, 0.85, 1.0), "shop": false},
 ]
+const DOG_NEAR := 170.0                 # how close you must be for the dog to bark and its prompt to show
+const BIG_SCALE := {"bld_mayor": 6.0}      # buildings drawn bigger than the usual 3x
 const LAMPS := [Vector2i(28, 34), Vector2i(31, 34), Vector2i(27, 24), Vector2i(32, 24), Vector2i(27, 14), Vector2i(32, 14), Vector2i(34, 9), Vector2i(26, 9)]
 var ground: Array = []      # ground char per cell
 var obj: Array = []         # "" or H D T G K F S X (blocked)
@@ -106,6 +108,8 @@ func _shape(name: String) -> Texture2D:
 
 ## Draw a character sprite with its feet at `feet`, scaled to SHAPE_H tall. Falls back to nothing if missing.
 var walk_tex := {}
+var dog_was_near := false
+var bark_cooldown := 0.0
 
 
 func _walk_sheet(name: String) -> Texture2D:
@@ -323,7 +327,7 @@ func _build_map() -> void:
 	_road(Vector2i(30, 32), Vector2i(44, 32))        # the lower east road, running in FRONT of the twins' house
 	_road(Vector2i(44, 24), Vector2i(44, 32))        # a link up the east side, past the clinic
 	_road(Vector2i(40, 24), Vector2i(44, 24))        # the lane along the front of the clinic
-	_fill(29, 36, 2, 6, "k")       # the pier
+	_fill(29, 36, 2, 7, "k")       # the pier (runs out into the water, so you can stand right beside the fisherman's boat)
 	# Buildings. The base of each is blocked; the door row is left free so you can walk up to the door.
 	for h in HOUSES:
 		var x: int = h[1]
@@ -332,7 +336,7 @@ func _build_map() -> void:
 		var bh: int = h[4]
 		_block(x, yb - bh, tw, bh, "H")
 		obj[yb - 1][x + tw / 2] = "D"
-		_thing(h[0], (x + tw / 2.0) * TILE, yb * TILE)
+		_thing(h[0], (x + tw / 2.0) * TILE, yb * TILE, BIG_SCALE.get(h[0], S))
 		_path_to_road(x + tw / 2, yb)
 	# Worn dirt patches in front of the shops (the picture has these by the bakery, tailor, forge and twins).
 	for patch in [Rect2i(15, 32, 5, 3), Rect2i(17, 12, 5, 2), Rect2i(46, 22, 5, 3), Rect2i(37, 31, 6, 3)]:
@@ -350,7 +354,7 @@ func _build_map() -> void:
 	for st in [Vector2i(26, 21), Vector2i(32, 21)]:
 		_block(st.x, st.y, 2, 1, "S")
 		_thing("stall", (st.x + 1) * TILE, (st.y + 1) * TILE)
-	_thing("boat", 33.0 * TILE, 41.0 * TILE)
+	_thing("boat", 32.0 * TILE, 41.0 * TILE)          # the fisherman's boat, tied up beside the pier; he sits in it
 	# Street lamps along the south road and by the pier, like the picture.
 	for l in LAMPS:
 		_on_cell("lamp", l.x, l.y)
@@ -543,12 +547,25 @@ func _front_cell() -> Vector2i:
 
 # ---------------------------------------------------------------- loop
 
+## The untamed dog barks when you come near, and again every few seconds while you stay close.
+func _update_dog_bark(delta: float) -> void:
+	bark_cooldown = maxf(0.0, bark_cooldown - delta)
+	if Game.pet_found:
+		return
+	var near := ppos.distance_to(_center(Game.PET_CELL)) < DOG_NEAR
+	if near and (not dog_was_near or bark_cooldown <= 0.0):
+		Sfx.play("bark")
+		bark_cooldown = 3.2
+	dog_was_near = near
+
+
 func _exit_tree() -> void:
 	Sfx.stop_walking()                    # never carry footsteps into a fight
 
 
 func _process(delta: float) -> void:
 	t += delta
+	_update_dog_bark(delta)
 	if player_light != null:
 		player_light.position = ppos + Vector2(0, -6)
 		player_light.energy = 0.9 + 0.06 * sin(t * 7.0)      # a faint flicker
@@ -792,10 +809,9 @@ func _finish_interrogation() -> void:
 	var msg := ""
 	if r["success"]:
 		Game.cracked[npc] = true
-		if npc == "Fifi":
-			msg = "\"%s\"" % d["lines"][0]
-		else:
-			msg = "%s (%s): \"%s\"" % [npc, d["who"], d["lines"][0]]
+		# The fight already said their line and showed the TRUTH EXTRACTED card. Back in town you get what they let slip
+		# (the clue about the tower), and a note when everyone has been questioned.
+		msg = "\"%s\"" % d["lines"][0]
 		if Game.pet_found:
 			msg += "\n\n(Your dog's tail droops. Even they sound sorry.)"
 		if Game.all_cracked():
@@ -845,12 +861,22 @@ func _draw_landmarks(c: CanvasItem, view: Rect2) -> void:
 		var sprite: String = lm["sprite"]
 		var height := 0.0
 		if sprite != "":
-			height = float(_t(sprite).get_height()) * S
+			height = float(_t(sprite).get_height()) * float(lm.get("scale", S))
 		if not view.grow(200).has_point(bottom + Vector2(0, -height * 0.5)):
 			continue
 		var col: Color = lm["color"]
 		var label: String = lm["label"]
 		if lm["shop"]:
+			# Shops get BOTH a signboard on the wall and a bobbing marker above, so they are easy to spot at night.
+			var bob0 := sin(t * 3.0 + float(lm["cx"])) * 4.0
+			var tip0 := bottom + Vector2(0, -minf(height, 190.0) - 36.0 + bob0)
+			var w0 := maxf(130.0, label.length() * 14.0 + 20.0)
+			c.draw_rect(Rect2(tip0 + Vector2(-w0 / 2.0 - 3, -40), Vector2(w0 + 6, 30)), Color("1b1220"))
+			c.draw_rect(Rect2(tip0 + Vector2(-w0 / 2.0, -37), Vector2(w0, 24)), Color(col.r * 0.55, col.g * 0.55, col.b * 0.55, 0.95))
+			c.draw_string_outline(font, tip0 + Vector2(-w0 / 2.0, -19), "SHOP", HORIZONTAL_ALIGNMENT_CENTER, w0, 18, 5, Color("1b1220"))
+			c.draw_string(font, tip0 + Vector2(-w0 / 2.0, -19), "SHOP", HORIZONTAL_ALIGNMENT_CENTER, w0, 18, Color.WHITE)
+			c.draw_colored_polygon(PackedVector2Array([tip0 + Vector2(-9, -8), tip0 + Vector2(9, -8), tip0 + Vector2(0, 6)]), Color("1b1220"))
+			c.draw_colored_polygon(PackedVector2Array([tip0 + Vector2(-6, -9), tip0 + Vector2(6, -9), tip0 + Vector2(0, 2)]), col)
 			# A hanging wooden signboard on the front of the shop: chains, a plank with the shop's name, nails.
 			var w := maxf(150.0, label.length() * 15.0 + 30.0)
 			var top := bottom + Vector2(-w / 2.0, -128.0)
@@ -920,8 +946,11 @@ func _draw() -> void:
 		var tint := Color(0.62, 0.62, 0.7) if Game.cracked.has(n) else Color.WHITE
 		var label: String = Game.display_name(n)
 		var idle := sin(t * 3.0 + float(Game.NPCS[n]["cell"].x)) * 1.5
+		var in_boat: bool = n == "Fisherman"
+		if in_boat:
+			feet = Vector2(32.0 * TILE, 40.7 * TILE) + Vector2(0, sin(t * 1.6) * 2.0)      # sits in the middle of the boat, rocking
 		var faces_right := ppos.x > p.x
-		items.append({"y": feet.y, "f": func():
+		items.append({"y": feet.y + (30.0 if in_boat else 0.0), "f": func():
 			_draw_shape(SHAPE_OF.get(n, ""), feet, tint, faces_right, idle)
 			if n == "Fifi":            # Gigi stands right next to Fifi
 				_draw_shape("gigi", feet + Vector2(TILE, 0), tint, faces_right, -idle)
@@ -945,15 +974,14 @@ func _draw() -> void:
 			draw_string(font, gp + Vector2(-70, -34), "Press SPACE to face them", HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color(1, 0.9, 0.3))})
 
 	# Sidekick dog (sprite from assets/art/dog_sheet.png).
-	var dp := (_center(Game.PET_CELL) + Vector2(24, -26)) if not Game.pet_found else pet_pos     # tucked against the dumpster
+	var dp := _center(Game.PET_CELL) if not Game.pet_found else pet_pos     # in front of the dumpster
 	var scared := false
 	var dpose := DogSprite.Pose.STAND
 	var face_right := false
 	if not Game.pet_found:
 		var d := ppos.distance_to(dp)
 		if d < 90.0:
-			scared = true
-			dp += Vector2(-14, 4) * clampf(1.0 - d / 90.0, 0.0, 1.0) * 1.6      # shies away when you get close
+			scared = true                                                        # it stays put and barks (see _update_dog_bark)
 		dpose = DogSprite.Pose.SIT if scared else DogSprite.Pose.RUMMAGE
 		face_right = false                                                       # head toward the bin
 	else:
@@ -961,6 +989,16 @@ func _draw() -> void:
 		face_right = (ppos.x > pet_pos.x + 1.0) if pet_moving else (ppos.x > pet_pos.x)
 	var dfeet := dp + Vector2(0, 18)
 	items.append({"y": dfeet.y, "f": func(): DogSprite.draw(self, dfeet, dpose, t, face_right, 2.0)})
+	if not Game.pet_found and ppos.distance_to(dp) < DOG_NEAR:
+		var bob2 := sin(t * 5.0) * 3.0
+		var near_text := "Press SPACE" if Game.has_dog_treat else "Woof!"
+		overlay_calls.append(func(c):
+			var tip2: Vector2 = dp + Vector2(0, -64 + bob2)
+			c.draw_rect(Rect2(tip2 + Vector2(-70, -34), Vector2(140, 28)), Color("1b1220"))
+			c.draw_rect(Rect2(tip2 + Vector2(-67, -31), Vector2(134, 22)), Color(0.45, 0.3, 0.12, 0.95))
+			c.draw_string_outline(font, tip2 + Vector2(-70, -14), near_text, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 16, 5, Color("1b1220"))
+			c.draw_string(font, tip2 + Vector2(-70, -14), near_text, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 16, Color.WHITE)
+			c.draw_colored_polygon(PackedVector2Array([tip2 + Vector2(-8, -6), tip2 + Vector2(8, -6), tip2 + Vector2(0, 6)]), Color("1b1220")))
 
 	# Player (placeholder).
 	var pp := ppos

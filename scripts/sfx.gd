@@ -22,10 +22,15 @@ const FILES := {
 	"select": "res://audio/select between question or walk away.mp3",
 	"hit": "res://audio/Hit.mp3",
 	"shoot": "res://audio/Projectile spawning (pcm16).wav",
-	"lose": "res://audio/Game over.mp3",
+	"lose": "res://audio/Game over for if you lose the last fight.mp3",
 	"die": "res://audio/Die from not getting all truths.mp3",
+	"win": "res://audio/Win Game for if you win final fight.mp3",
+	"fail": "res://audio/Lose.mp3",
+	"questioned": "res://audio/Succesfull questioning..mp3",
+	"encounter": "res://audio/Encounter enemy.mp3",
+	"bark": "res://audio/bark.mp3",
 }
-const VOLUME_DB := {"menu": -6.0, "town": -9.0, "final": -7.0, "tailor": -8.0, "doctor": -8.0, "constable": -8.0, "fisherman": -8.0, "mayor": -8.0, "blacksmith": -8.0, "twins": -8.0, "collect": -2.0, "step_grass": -9.0, "walk_stone": -9.0, "baker": -8.0, "select": -4.0, "hit": -2.0, "shoot": -10.0, "lose": -2.0, "die": -2.0}
+const VOLUME_DB := {"menu": -6.0, "town": -9.0, "final": -7.0, "tailor": -8.0, "doctor": -8.0, "constable": -8.0, "fisherman": -8.0, "mayor": -8.0, "blacksmith": -8.0, "twins": -8.0, "collect": -2.0, "step_grass": -9.0, "walk_stone": -9.0, "baker": -8.0, "select": -4.0, "hit": -2.0, "shoot": -10.0, "lose": -2.0, "die": -2.0, "win": -2.0, "fail": -2.0, "questioned": -2.0, "encounter": -4.0, "bark": -3.0}
 const POOL := 8                      # how many effects can overlap
 
 var _music := AudioStreamPlayer.new()

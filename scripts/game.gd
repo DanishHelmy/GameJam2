@@ -4,7 +4,7 @@ extends Node
 ## then they all gather at the clocktower for the final boss.
 
 const START_CELL := Vector2i(29, 35)        # on the pier, at the foot of the south road
-const PET_CELL := Vector2i(22, 33)    # the dumpster behind the shops: the dog is rummaging here
+const PET_CELL := Vector2i(21, 34)    # on the ground in FRONT of the dumpster (the dumpster is at 21, 33)
 const DAY_LENGTH := 480.0          # seconds of exploring for the sky to go from noon to full night
 const DOG_HELPS := 2                  # in the boss fight the dog frees at most this many sleepers, then runs off
 const FINAL_BOSS_CELL := Vector2i(38, 15)    # in front of the clocktower
@@ -26,7 +26,7 @@ const NPCS := {
 		"lie": true, "lines": ["My records say there were no disappearances. I wrote that myself. I'm sorry. I was told to."]},
 	"Baker Barnaby": {"who": "bear baker", "color": Color(0.6, 0.4, 0.25), "cell": Vector2i(17, 33),
 		"lie": true, "lines": ["The doctor pays me double to mix lullaby-moss into every loaf. I thought it was flavouring. ...I thought."]},
-	"Fisherman": {"who": "frog fisherman", "color": Color(0.3, 0.7, 0.4), "cell": Vector2i(32, 38),
+	"Fisherman": {"who": "frog fisherman", "color": Color(0.3, 0.7, 0.4), "cell": Vector2i(31, 41),
 		"lie": true, "lines": ["I rowed them to the pier at night. Sleeping. Forty of them. Your brother was the last."]},
 }
 ## What the player sees. IDs (the keys of NPCS) are internal and never change.

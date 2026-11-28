@@ -68,6 +68,24 @@ const CRACK := {
 	"default": ["Er... that's not quite what I meant.", "Fine. Maybe I saw something.", "...All right. You win."]}
 
 
+## What each character says when you win the fight (the text you wrote, verbatim).
+const VICTORY := {
+	"Mayor Sterling": "Fine, fine—take the hush money back. Ask around the Clocktower if you want to see what's really running this town.",
+	"Fifi": "Okay, okay, we're done throwing rocks! Just don't blame us when the whole street knows.",
+	"Gigi": "Okay, okay, we're done throwing rocks! Just don't blame us when the whole street knows.",
+	"Baker Barnaby": "Alright, alright, step back from the oven! I kept quiet because they told me not to ask questions.",
+	"Madame Clothilde": "Sharp tongue, isn't it? You've got the thread now—see where it leads.",
+	"Cinder": "Heavy hits, kid. You've got the weight of the truth now—use it.",
+	"Constable O'Malley": "Look, I just patrol the beat... and even I know something's off beneath the square.",
+	"Dr. Aris": "Fascinating persistence. You're getting closer to the quietest part of Stillwater.",
+	"Fisherman": "Plenty of things get dragged under around here—and none of 'em stay buried forever.",
+}
+
+
+static func victory_for(npc: String) -> String:
+	return VICTORY.get(npc, "...All right. You win.")
+
+
 static func lines_for(npc: String, day: int) -> Array:
 	var tiers: Array = LINES.get(npc, DEFAULT)
 	return tiers[clampi(day, 1, 3) - 1]
@@ -75,6 +93,25 @@ static func lines_for(npc: String, day: int) -> Array:
 
 static func crack_for(npc: String) -> Array:
 	return CRACK.get(npc, CRACK["default"])
+
+
+## Reactions inside the fight. Only the twins have them: when an attack lands on you they grin evilly,
+## and when you capture a Truth Node they get worried. Each twin has their own voice.
+const REACT := {
+	"Fifi": {
+		"hit": ["Hee hee hee! Gotcha!", "Ooh, that must have stung~", "Right in the bullseye!", "We throw SO well, don't we?"],
+		"truth": ["Wait, no! Don't look at that!", "Gigi, she's getting close!", "Th-that's not what it looks like!", "Stop! Stop being clever!"]},
+	"Gigi": {
+		"hit": ["Ehehe... right on target.", "Don't cry, investigator.", "Again? Again! Again!", "Oops~ Not sorry."],
+		"truth": ["Fifi, you talk too much!", "Uh oh. Uh oh uh oh.", "Stop smiling, Fifi, they'll know!", "That... was not supposed to show."]},
+}
+
+
+static func react_line(npc: String, kind: String, rng: RandomNumberGenerator) -> String:
+	var lines: Array = REACT.get(npc, {}).get(kind, [])
+	if lines.is_empty():
+		return ""
+	return lines[rng.randi() % lines.size()]
 
 
 static func kinds_for(npc: String) -> Array:
