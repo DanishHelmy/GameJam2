@@ -5,13 +5,13 @@ extends RefCounted
 ## Fifi and Gigi are questioned together; their lines alternate speakers via "Name: text".
 
 const KINDS := {
-	"Madame Clothilde": ["scissor"],
+	"Madame Clothilde": ["scissor", "pinfall"],
 	"Cinder": ["hammer", "anvil"],
 	"Fifi": ["rocks", "sprint"],
 	"Gigi": ["rocks", "sprint"],
 	"Mayor Sterling": ["coin", "money"],
 	"Dr. Aris": ["syringe", "splash"],
-	"Constable O'Malley": ["baton"],
+	"Constable O'Malley": ["baton", "cuffs"],
 	"Fisherman": ["fish", "whirl"],
 	"Baker Barnaby": ["pin", "dough"],
 	"Barnaby": ["sweep"], "Barnaby Jr.": ["sweep"], "Bart": ["sweep"], "Mrs. Gable": ["sweep"],

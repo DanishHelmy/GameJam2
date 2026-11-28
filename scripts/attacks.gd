@@ -4,7 +4,7 @@ extends RefCounted
 
 const SIZE := Vector2(400, 290)
 const WARN := Color(1.0, 0.35, 0.3)
-const BATON_REACH := 240.0           # baton cone length (the original size)
+const BATON_REACH := 170.0           # baton cone length: about half the box (half the area it used to cover)
 const BATON_SPAN := 55.0             # half-angle of the cone in degrees (the original size)
 const BATON_SWING := 0.35            # one swing through the whole cone, in seconds (the original speed)
 const HAMMER_R := 46.0               # slam radius: bigger than before
@@ -15,7 +15,11 @@ const FISH_AIR := 0.55      # airborne part of a flop
 const FISH_REST := 0.6      # settle time after the first landing before it starts flopping
 const WHIRL_PULL := 80.0    # px/s the whirlpool drags the glass toward the centre
 const DOUGH_SLOW := 0.42    # speed multiplier while standing in sticky dough
-const BLADE_LEN := 62.0          # how far the open blades reach in front of the scissors
+const BLADE_LEN := 44.0          # how far the open blades reach in front of the scissors
+const SCISSOR_SCALE := 0.7       # the scissor sprite is drawn at this scale of its design size
+const PIN_R := 15.0              # a standing pin is a solid pillar this wide
+const PIN_STAY := 3.4            # how long a pin stays standing
+const CUFF_LOCK := 0.3           # handcuffs lock you in place this long (no damage)
 const DOUGH_LIFE := 3.2     # dough dries up, shrinking and fading, this long after it lands
 const WHIRL_LIFE := 3.4
 const SPLASH_LIFE := 2.6    # a potion puddle shrinks and fades over this long
@@ -26,6 +30,48 @@ const WHIRL_GAP := 5.0      # seconds of calm after a whirlpool is gone before t
 static var cur_soul := Vector2(200, 145)
 static var cur_vel := Vector2.ZERO
 static var hard := false
+
+
+## Attacks that lie on the floor: the Truth Node is drawn above these.
+static func is_floor(a: Dictionary) -> bool:
+	return a["kind"] == "splash" or a["kind"] == "whirl" or a["kind"] == "dough"
+
+
+## Standing pins are solid: push the glass out of them.
+static func block(attacks: Array, p: Vector2, rad: float) -> Vector2:
+	for a in attacks:
+		if a["kind"] != "pinfall" or a["t"] < a["tele"] or a["t"] >= float(a["life"]) - 0.4:
+			continue
+		var tt: float = float(a["t"]) - float(a["tele"])
+		for q in a["pins"]:
+			if tt - float(q["delay"]) < 0.18:
+				continue
+			var qp: Vector2 = q["pos"]
+			var d: Vector2 = p - qp
+			var m := PIN_R + rad
+			if d.length() < m:
+				p = qp + (d.normalized() if d.length() > 0.01 else Vector2.RIGHT) * m
+	return p
+
+
+## True once when a flying handcuff catches the glass (that cuff is used up). They never do damage.
+static func cuff_hit(attacks: Array, p: Vector2, rad: float) -> bool:
+	for a in attacks:
+		if a["kind"] != "cuffs" or a["t"] < a["tele"]:
+			continue
+		var tt: float = float(a["t"]) - float(a["tele"])
+		for cf in a["cuffs"]:
+			var ct: float = tt - float(cf["delay"])
+			if ct < 0.0 or cf.get("done", false):
+				continue
+			var dist: float = float(a["speed"]) * ct
+			if dist > float(cf["len"]):
+				continue
+			var pos: Vector2 = (cf["p0"] as Vector2) + (cf["dir"] as Vector2) * dist
+			if p.distance_to(pos) <= 14.0 + rad:
+				cf["done"] = true
+				return true
+	return false
 
 
 ## Total drag on the glass from active whirlpools (px/s).
@@ -122,6 +168,36 @@ static func make(kind: String, rng: RandomNumberGenerator, soul: Vector2, sp: fl
 				var tt0 := drop * tl + i * 0.55
 				out.append({"kind": kind, "t": 0.0, "tele": tt0, "life": tt0 + 0.8, "pos": pos, "wave": wave, "side": 1.0 if rng.randf() < 0.5 else -1.0})
 			return out
+		"pinfall":     # tailor: sewing pins fall and stay standing like pillars
+			var pins := []
+			var pn := mini(4, 2 + extra / 2)
+			var tries := 0
+			while pins.size() < pn and tries < 40:
+				tries += 1
+				var cand := (soul + Vector2(rng.randf_range(-130, 130), rng.randf_range(-100, 100))).clamp(Vector2(40, 50), SIZE - Vector2(40, 30))
+				if cand.distance_to(soul) < 42.0:
+					continue
+				var ok := true
+				for q in pins:
+					if cand.distance_to(q["pos"]) < 55.0:
+						ok = false
+				if ok:
+					pins.append({"pos": cand, "delay": 0.28 * pins.size()})
+			var pt := 0.8 * tl
+			var last := 0.28 * maxi(0, pins.size() - 1)
+			return [{"kind": kind, "t": 0.0, "tele": pt, "life": pt + last + 0.18 + PIN_STAY, "pins": pins}]
+		"cuffs":       # constable: handcuffs fly across the box; if they catch you they lock you for a moment
+			var list := []
+			var cn2 := mini(3, 1 + extra / 2)
+			var cspd2 := 330.0 * sp
+			var far := 0.0
+			for i in cn2:
+				var q2 := (soul + Vector2(rng.randf_range(-45, 45), rng.randf_range(-45, 45))).clamp(Vector2(15, 15), SIZE - Vector2(15, 15))
+				var ends2 := _line_through(q2, _pick_angle(rng), 30.0)
+				var l2 := ((ends2[1] as Vector2) - (ends2[0] as Vector2)).length()
+				far = maxf(far, 0.5 * i + l2 / cspd2)
+				list.append({"p0": ends2[0], "p1": ends2[1], "dir": ((ends2[1] as Vector2) - (ends2[0] as Vector2)).normalized(), "len": l2, "delay": 0.5 * i, "done": false})
+			return [{"kind": kind, "t": 0.0, "tele": 0.75 * tl, "life": 0.75 * tl + far + 0.15, "cuffs": list, "speed": cspd2}]
 		"anvil":       # blacksmith: target markers lock on, then heavy anvils fall one after another
 			var an := []
 			var cnt := mini(3, 1 + (extra + 1) / 2)
@@ -347,6 +423,14 @@ static func hits(a: Dictionary, p: Vector2, rad: float) -> bool:
 			if tt <= 0.15:
 				return d <= HAMMER_R + rad
 			return tt <= 0.75 and absf(d - (HAMMER_R + (tt - 0.15) / 0.6 * float(a["wave"]))) <= 7.0 + rad
+		"pinfall":
+			for q in a["pins"]:
+				var lt := tt - float(q["delay"])
+				if lt >= 0.0 and lt <= 0.15 and p.distance_to(q["pos"]) <= PIN_R + 12.0 + rad:
+					return true
+			return false
+		"cuffs":
+			return false
 		"anvil":
 			return tt <= 0.18 and p.distance_to(a["pos"]) <= 34.0 + rad
 		"sprint":
@@ -428,11 +512,11 @@ static func _snip_open(st: float) -> float:
 
 
 static func _draw_scissors(c: CanvasItem, pos: Vector2, ang: float, open: float) -> void:
-	c.draw_set_transform(pos, ang, Vector2.ONE)
+	c.draw_set_transform(pos, ang, Vector2(SCISSOR_SCALE, SCISSOR_SCALE))
 	for sgn: float in [-1.0, 1.0]:
 		var d := Vector2.from_angle(sgn * open)
 		var n := Vector2(-d.y, d.x) * sgn
-		var tip := d * BLADE_LEN
+		var tip := d * (BLADE_LEN / SCISSOR_SCALE)
 		c.draw_colored_polygon(PackedVector2Array([-n * 6.0, n * 6.0, tip]), Color("2b2030"))
 		c.draw_colored_polygon(PackedVector2Array([-n * 3.0 + d * 4.0, n * 3.0 + d * 4.0, tip - d * 4.0]), Color(0.86, 0.9, 0.97))
 		c.draw_line(Vector2.ZERO, -d * 18.0, Color("2b2030"), 6.0)
@@ -533,6 +617,31 @@ static func _draw_flask(c: CanvasItem, p: Vector2, ang: float) -> void:
 	c.draw_rect(Rect2(-6, -18, 12, 6), Color("1b1220"))
 	c.draw_rect(Rect2(-4, -17, 8, 4), Color(0.7, 0.5, 0.3))
 	c.draw_circle(Vector2(-5, 3), 3.0, Color(1, 1, 1, 0.7))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _draw_pin(c: CanvasItem, base: Vector2, rise: float, alpha: float) -> void:
+	c.draw_circle(base + Vector2(0, 2), 15.0, Color(0, 0, 0, 0.3 * alpha))
+	var top := base + Vector2(0, -rise)
+	c.draw_rect(Rect2(top + Vector2(-7, 0), Vector2(14, rise)), Color(0.1, 0.07, 0.13, alpha))
+	c.draw_rect(Rect2(top + Vector2(-5, 0), Vector2(10, rise)), Color(0.82, 0.86, 0.94, alpha))
+	c.draw_rect(Rect2(top + Vector2(-5, 0), Vector2(3, rise)), Color(1, 1, 1, 0.8 * alpha))
+	c.draw_rect(Rect2(top + Vector2(2, 0), Vector2(3, rise)), Color(0.55, 0.6, 0.72, alpha))
+	c.draw_circle(top + Vector2(0, -6), 12.0, Color(0.1, 0.07, 0.13, alpha))                 # the round pin head
+	c.draw_circle(top + Vector2(0, -6), 9.5, Color(0.95, 0.3, 0.5, alpha))
+	c.draw_circle(top + Vector2(-3, -9), 3.0, Color(1, 0.8, 0.88, alpha))
+
+
+static func _draw_cuffs(c: CanvasItem, p: Vector2, ang: float) -> void:
+	c.draw_set_transform(p, ang, Vector2.ONE)
+	c.draw_line(Vector2(-10, 0), Vector2(10, 0), Color("1b1220"), 5.0)                        # the chain
+	c.draw_line(Vector2(-10, 0), Vector2(10, 0), Color(0.7, 0.72, 0.8), 2.0)
+	for sx: float in [-1.0, 1.0]:
+		c.draw_circle(Vector2(sx * 13.0, 0), 10.0, Color("1b1220"))
+		c.draw_circle(Vector2(sx * 13.0, 0), 7.5, Color(0.78, 0.8, 0.88))
+		c.draw_circle(Vector2(sx * 13.0, 0), 4.0, Color(0, 0, 0, 0))
+		c.draw_arc(Vector2(sx * 13.0, 0), 5.0, 0.0, TAU, 14, Color("1b1220"), 2.0)
+		c.draw_rect(Rect2(Vector2(sx * 13.0 - 2.0, -12.0), Vector2(4, 4)), Color(0.95, 0.8, 0.3))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -669,6 +778,44 @@ static func draw(a: Dictionary, c: CanvasItem, o: Vector2, font: Font) -> void:
 				for i in 8:                                              # sparks off the impact
 					var sa := i * TAU / 8.0
 					c.draw_circle(pos + Vector2.from_angle(sa) * (HAMMER_R * 0.6 + (tt - 0.15) * 160.0), 3.0, Color(1, 0.85, 0.4, 1.0 - (tt - 0.15) / 0.6))
+		"pinfall":
+			for q in a["pins"]:
+				var qp: Vector2 = o + (q["pos"] as Vector2)
+				var lt := t - (tele + float(q["delay"]))
+				var fade := clampf((float(a["life"]) - t) / 0.4, 0.0, 1.0)
+				if lt < 0.0:
+					c.draw_circle(qp, PIN_R + 6.0, Color(1, 0.4, 0.6, 0.22))
+					c.draw_arc(qp, PIN_R + 6.0, 0.0, TAU, 24, Color(1, 0.45, 0.65, fl + 0.2), 2.0)
+					c.draw_line(qp + Vector2(-8, 0), qp + Vector2(8, 0), Color(1, 0.45, 0.65, fl + 0.2), 2.0)
+					c.draw_line(qp + Vector2(0, -8), qp + Vector2(0, 8), Color(1, 0.45, 0.65, fl + 0.2), 2.0)
+					if lt > -0.35:                                          # the pin drops in from above
+						_draw_pin(c, qp, 70.0, 1.0)
+						c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+						_draw_pin(c, qp + Vector2(0, (lt / 0.35) * 330.0), 70.0, 1.0)
+				else:
+					if lt < 0.18:
+						c.draw_circle(qp, PIN_R + 14.0, Color(1, 0.95, 0.8, 0.8 * (1.0 - lt / 0.18)))
+					c.draw_arc(qp, PIN_R + 6.0 + lt * 40.0, 0.0, TAU, 20, Color(1, 0.8, 0.9, clampf(1.0 - lt / 0.4, 0.0, 1.0)), 3.0)
+					_draw_pin(c, qp, 70.0 * (0.4 + 0.6 * fade), fade)
+		"cuffs":
+			for cf in a["cuffs"]:
+				if cf.get("done", false):
+					continue
+				var l0: Vector2 = o + (cf["p0"] as Vector2)
+				var l1: Vector2 = o + (cf["p1"] as Vector2)
+				if warn:
+					c.draw_line(l0, l1, Color(0.8, 0.85, 1.0, 0.18 + 0.3 * fl), 18.0)
+					c.draw_line(l0, l1, Color(0.85, 0.9, 1.0, 0.4 + 0.4 * fl), 2.0)
+				else:
+					var ct := tt - float(cf["delay"])
+					if ct < 0.0:
+						c.draw_line(l0, l1, Color(0.85, 0.9, 1.0, 0.3), 2.0)
+						continue
+					var dist := float(a["speed"]) * ct
+					if dist > float(cf["len"]):
+						continue
+					c.draw_line(l0, l1, Color(0.85, 0.9, 1.0, 0.25), 2.0)
+					_draw_cuffs(c, l0 + (cf["dir"] as Vector2) * dist, ct * 9.0)
 		"anvil":
 			var ap: Vector2 = o + (a["pos"] as Vector2)
 			if warn:

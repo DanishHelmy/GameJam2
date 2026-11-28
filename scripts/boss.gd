@@ -58,6 +58,7 @@ var heart_pos := Vector2.ZERO
 var heart_age := 0.0
 var heart_gap := 10.0
 const mode_id := "probe"
+var cuff_t := 0.0
 var whirl_next := 0.0
 var spawn_gap := 0.0                     # at most one new attack every so often, whoever it is
 var line := ""
@@ -141,8 +142,9 @@ func _process(delta: float) -> void:
 			- float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
 		float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 			- float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
-	soul += dir.normalized() * SPEED * delta
-	soul = soul.clamp(Vector2(GLASS_RADIUS, GLASS_RADIUS), BOX.size - Vector2(GLASS_RADIUS, GLASS_RADIUS))
+	cuff_t = maxf(0.0, cuff_t - delta)
+	soul += dir.normalized() * SPEED * (0.0 if cuff_t > 0.0 else 1.0) * delta
+	soul = Atk.block(attacks, soul, GLASS_RADIUS).clamp(Vector2(GLASS_RADIUS, GLASS_RADIUS), BOX.size - Vector2(GLASS_RADIUS, GLASS_RADIUS))
 
 	if space_pressed and pulse_cd <= 0.0:
 		pulse = 0.0
@@ -162,6 +164,8 @@ func _process(delta: float) -> void:
 		elif timers[n] <= 0.0 and attacks.size() < MAX_ATTACKS:
 			var kinds: Array = Barks.kinds_for(n)
 			var k: String = kinds[rng.randi() % kinds.size()]
+			if k == "pinfall" and attacks.any(func(x): return x["kind"] == "pinfall"):
+				k = "scissor"
 			if k == "whirl" and (t < whirl_next or attacks.any(func(x): return x["kind"] == "whirl")):
 				k = "fish"                  # one whirlpool at a time, with a pause between
 			if k == "whirl":
@@ -178,6 +182,9 @@ func _process(delta: float) -> void:
 	for a in attacks:
 		Atk.update(a, delta, rng)
 	attacks = attacks.filter(func(a): return not a.get("dead", false))
+	if cuff_t <= 0.0 and Atk.cuff_hit(attacks, soul, GLASS_RADIUS):
+		cuff_t = Atk.CUFF_LOCK
+		Sfx.play("shoot")
 	if invuln <= 0.0:
 		for a in attacks:
 			if Atk.hits(a, soul, GLASS_RADIUS):
@@ -413,6 +420,8 @@ func _draw() -> void:
 		_draw_dog(BOX.position + dog_pos, dog_state == "dash" or dog_state == "leave")
 	_draw_heart_pickup()
 	_draw_glass(BOX.position + soul)
+	if cuff_t > 0.0:
+		Atk._draw_cuffs(self, BOX.position + soul + Vector2(0, 2), t * 6.0)
 	for bu in bursts:
 		Burst.draw(bu, self, font)
 	draw_rect(BOX, Color.WHITE.lerp(Color(0.45, 0.9, 1.0), box_glow), false, 4.0 + 4.0 * box_glow)
