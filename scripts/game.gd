@@ -204,6 +204,13 @@ func story_amount() -> float:
 	return clampf(maxf(base, story * 0.85), 0.0, 1.0)
 
 
+## F11 (or Alt+Enter) toggles fullscreen. The picture scales up with black bars instead of stretching.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed)):
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
 func reset_run() -> void:
 	elapsed = 0.0
 	cracked.clear()
